@@ -2,7 +2,7 @@ package com.seagull.biliopt;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import de.robv.android.xposed.XSharedPreferences;
+import io.github.libxposed.api.XposedInterface;
 
 public final class OptConfig {
     public static final String PREFS_NAME = "bili_opt_prefs";
@@ -36,31 +36,24 @@ public final class OptConfig {
     public boolean skipMusic = false;
     public boolean skipMiuiRelay = false;
 
-    public static OptConfig loadForXposed() {
+    public static OptConfig loadForXposed(XposedInterface module) {
         OptConfig cfg = new OptConfig();
         try {
-            XSharedPreferences prefs = new XSharedPreferences(PKG, PREFS_NAME);
-            prefs.makeWorldReadable();
-            prefs.reload();
+            SharedPreferences prefs = module.getRemotePreferences(PREFS_NAME);
             cfg.readFrom(prefs);
         } catch (Throwable t) {
-            HookEntry.logError("XSharedPreferences load failed, using defaults", t);
+            HookEntry.logError("RemotePreferences load failed, using defaults", t);
         }
         return cfg;
     }
 
-    @SuppressWarnings("deprecation")
-    public static SharedPreferences getWritablePrefs(Context context) {
-        try {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_WORLD_READABLE);
-        } catch (SecurityException ignored) {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        }
+    public static SharedPreferences getLocalFallbackPrefs(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     public static OptConfig loadFromContext(Context context) {
         OptConfig cfg = new OptConfig();
-        cfg.readFrom(getWritablePrefs(context));
+        cfg.readFrom(getLocalFallbackPrefs(context));
         return cfg;
     }
 

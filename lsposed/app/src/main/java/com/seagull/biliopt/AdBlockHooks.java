@@ -1,10 +1,6 @@
 package com.seagull.biliopt;
 
 import android.view.View;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 public final class AdBlockHooks {
     private AdBlockHooks() {}
@@ -26,21 +22,21 @@ public final class AdBlockHooks {
         blockCommentComponent(cl);
 
         try {
-            Class<?> splashExt = XposedHelpers.findClassIfExists(
+            Class<?> splashExt = XpCompat.findClassIfExists(
                     "tv.danmaku.bili.MainActivitySplashComponentExtKt", cl);
             if (splashExt != null) {
-                XposedHelpers.findAndHookMethod(splashExt, "a", "tv.danmaku.bili.MainActivityV2",
-                        XC_MethodReplacement.returnConstant(null));
+                XpCompat.findAndHookMethod(splashExt, "a", "tv.danmaku.bili.MainActivityV2",
+                        XpCompat.MethodReplacement.returnConstant(null));
             }
         } catch (Throwable t) {
             HookEntry.logError("Splash ad hook failed", t);
         }
 
         try {
-            XposedHelpers.findAndHookMethod("com.bilibili.lib.dd.DeviceDecision", cl,
-                    "getBoolean", String.class, boolean.class, new XC_MethodHook() {
+            XpCompat.findAndHookMethod("com.bilibili.lib.dd.DeviceDecision", cl,
+                    "getBoolean", String.class, boolean.class, new XpCompat.MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void beforeHookedMethod(XpCompat.MethodParam param) {
                             if ("dd_splash_business_use_cmp_exp".equals(param.args[0])) {
                                 param.setResult(false);
                             }
@@ -51,46 +47,46 @@ public final class AdBlockHooks {
         }
 
         try {
-            Class<?> pausedCls = XposedHelpers.findClass(
+            Class<?> pausedCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.videodetail.pausedpage.VDPausedPage", cl);
-            XposedBridge.hookAllMethods(pausedCls, "requestPausedPage", XC_MethodReplacement.returnConstant(null));
+            XpCompat.hookAllMethods(pausedCls, "requestPausedPage", XpCompat.MethodReplacement.returnConstant(null));
         } catch (Throwable t) {
             HookEntry.logError("VDPausedPage hook failed", t);
         }
 
         try {
-            XposedHelpers.findAndHookMethod(
+            XpCompat.findAndHookMethod(
                     "com.bilibili.ship.theseus.united.page.pausedpage.PausedPageService", cl,
                     "h0", "com.bilibili.ship.theseus.united.page.pausedpage.PausedPageService$PauseTriggerSource",
-                    XC_MethodReplacement.DO_NOTHING);
+                    XpCompat.MethodReplacement.DO_NOTHING);
         } catch (Throwable t) {
             HookEntry.logError("Unified pause-ad flow hook failed", t);
         }
 
         try {
-            Class<?> relateAdCls = XposedHelpers.findClass(
+            Class<?> relateAdCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.videodetail.relate.VideoRelateAdViewFactory", cl);
-            XposedBridge.hookAllMethods(relateAdCls, "createView", XC_MethodReplacement.returnConstant(null));
+            XpCompat.hookAllMethods(relateAdCls, "createView", XpCompat.MethodReplacement.returnConstant(null));
         } catch (Throwable ignored) {}
 
         try {
-            Class<?> adLiveCls = XposedHelpers.findClass(
+            Class<?> adLiveCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.liveroom.card.ui.brand.AdLiveCardServiceImpl", cl);
-            XposedBridge.hookAllMethods(adLiveCls, "getLiveAdBigCardInfo", XC_MethodReplacement.returnConstant(null));
+            XpCompat.hookAllMethods(adLiveCls, "getLiveAdBigCardInfo", XpCompat.MethodReplacement.returnConstant(null));
         } catch (Throwable ignored) {}
 
         try {
-            Class<?> gameLiveCls = XposedHelpers.findClass(
+            Class<?> gameLiveCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.liveroom.card.ui.game.bigcard.GameLiveCardServiceImpl", cl);
-            XposedBridge.hookAllMethods(gameLiveCls, "requestGameCardInfo", XC_MethodReplacement.returnConstant(null));
+            XpCompat.hookAllMethods(gameLiveCls, "requestGameCardInfo", XpCompat.MethodReplacement.returnConstant(null));
         } catch (Throwable ignored) {}
 
         try {
-            Class<?> opContainer = XposedHelpers.findClass(
+            Class<?> opContainer = XpCompat.findClass(
                     "com.bilibili.bililive.room.ui.roomv3.operating4.ui.LiveRoomOperationContainer", cl);
-            XposedBridge.hookAllMethods(opContainer, "setVisibility", new XC_MethodHook() {
+            XpCompat.hookAllMethods(opContainer, "setVisibility", new XpCompat.MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XpCompat.MethodParam param) {
                     if (param.args != null && param.args.length > 0 && (int) param.args[0] != View.GONE) {
                         param.args[0] = View.GONE;
                     }
@@ -99,13 +95,13 @@ public final class AdBlockHooks {
         } catch (Throwable ignored) {}
 
         try {
-            Class<?> plantCls = XposedHelpers.findClass("com.bilibili.ad.adview.nonstand.plantseeds.PlantSeedsSection", cl);
-            XposedBridge.hookAllMethods(plantCls, "getView", XC_MethodReplacement.returnConstant(null));
+            Class<?> plantCls = XpCompat.findClass("com.bilibili.ad.adview.nonstand.plantseeds.PlantSeedsSection", cl);
+            XpCompat.hookAllMethods(plantCls, "getView", XpCompat.MethodReplacement.returnConstant(null));
         } catch (Throwable ignored) {}
 
         try {
-            Class<?> commentAdCls = XposedHelpers.findClass("com.bilibili.ad.adview.comment.AdCommentAbility", cl);
-            XposedBridge.hookAllMethods(commentAdCls, "reportAdShow", XC_MethodReplacement.DO_NOTHING);
+            Class<?> commentAdCls = XpCompat.findClass("com.bilibili.ad.adview.comment.AdCommentAbility", cl);
+            XpCompat.hookAllMethods(commentAdCls, "reportAdShow", XpCompat.MethodReplacement.DO_NOTHING);
         } catch (Throwable ignored) {}
     }
 
@@ -116,29 +112,29 @@ public final class AdBlockHooks {
 
     private static void blockModernAdDanmaku(ClassLoader cl) {
         try {
-            Class<?> helperCls = XposedHelpers.findClass(
+            Class<?> helperCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.videodetail.danmakuv2.a", cl);
-            Class<?> reportParamsCls = XposedHelpers.findClass(
+            Class<?> reportParamsCls = XpCompat.findClass(
                     "tv.danmaku.biliplayerv2.service.Video$ReportCommonParams", cl);
-            Class<?> callbackCls = XposedHelpers.findClass(
+            Class<?> callbackCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.videodetail.danmakuv2.a$a", cl);
-            Class<?> dmAdvertCls = XposedHelpers.findClass(
+            Class<?> dmAdvertCls = XpCompat.findClass(
                     "com.bilibili.adcommon.data.model.DmAdvert", cl);
             final java.lang.reflect.Method noAdState = helperCls.getDeclaredMethod("f", dmAdvertCls);
             noAdState.setAccessible(true);
 
-            XposedHelpers.findAndHookMethod(helperCls, "d", reportParamsCls, callbackCls, new XC_MethodHook() {
+            XpCompat.findAndHookMethod(helperCls, "d", reportParamsCls, callbackCls, new XpCompat.MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XpCompat.MethodParam param) {
                     try {
                         noAdState.invoke(param.thisObject, new Object[]{null});
                     } catch (Throwable ignored) {}
                     param.setResult(null);
                 }
             });
-            XposedHelpers.findAndHookMethod(helperCls, "f", dmAdvertCls, new XC_MethodHook() {
+            XpCompat.findAndHookMethod(helperCls, "f", dmAdvertCls, new XpCompat.MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XpCompat.MethodParam param) {
                     if (param.args[0] != null) {
                         param.args[0] = null;
                     }
@@ -163,10 +159,10 @@ public final class AdBlockHooks {
 
     private static void blockEndPageCm(ClassLoader cl) {
         try {
-            XposedHelpers.findAndHookMethod(
+            XpCompat.findAndHookMethod(
                     "com.bilibili.ship.theseus.ugc.endpage.relatedrecommand.cm.UGCEndPageCMRelatedComponentsTransformer",
                     cl, "b", "com.bapis.bilibili.app.viewunite.common.RelateCard", boolean.class,
-                    XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                    XpCompat.MethodReplacement.returnConstant(Boolean.FALSE));
         } catch (Throwable t) {
             HookEntry.logError("EndPage CM hook failed", t);
         }
@@ -199,13 +195,13 @@ public final class AdBlockHooks {
         hookAllReturnConstant(cl, "com.bilibili.ad.adview.liveroom.card.api.AdLiveCardApiManager", null,
                 "getAdLiveInfo", "getLiveAdBigCardInfo");
         try {
-            Class<?> goldBoxCls = XposedHelpers.findClass("com.bilibili.bililive.operation.biz.LiveGoldBoxView", cl);
-            XposedBridge.hookAllMethods(goldBoxCls, "onViewBind", new XC_MethodHook() {
+            Class<?> goldBoxCls = XpCompat.findClass("com.bilibili.bililive.operation.biz.LiveGoldBoxView", cl);
+            XpCompat.hookAllMethods(goldBoxCls, "onViewBind", new XpCompat.MethodHook() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(XpCompat.MethodParam param) {
                     param.setResult(null);
                     try {
-                        Object v = XposedHelpers.callMethod(param.thisObject, "getView");
+                        Object v = XpCompat.callMethod(param.thisObject, "getView");
                         if (v instanceof View) ((View) v).setVisibility(View.GONE);
                     } catch (Throwable ignored) {}
                 }
@@ -217,19 +213,19 @@ public final class AdBlockHooks {
 
     private static void blockCommentComponent(ClassLoader cl) {
         try {
-            Class<?> mgrCls = XposedHelpers.findClass(
+            Class<?> mgrCls = XpCompat.findClass(
                     "com.bilibili.ad.adview.comment.component.AdCommentComponentManager", cl);
-            Class<?> passedCls = XposedHelpers.findClass(
+            Class<?> passedCls = XpCompat.findClass(
                     "com.bilibili.gripper.api.ad.biz.comment.component.CommentComponentVerifyResult$Passed", cl);
-            Object passed = XposedHelpers.getStaticObjectField(passedCls, "INSTANCE");
-            Class<?> insertResultCls = XposedHelpers.findClass(
+            Object passed = XpCompat.getStaticObjectField(passedCls, "INSTANCE");
+            Class<?> insertResultCls = XpCompat.findClass(
                     "com.bilibili.gripper.api.ad.biz.comment.component.CommentComponentInsertResult$Result", cl);
-            Object emptyInsert = XposedHelpers.newInstance(insertResultCls, new java.util.ArrayList<>());
+            Object emptyInsert = XpCompat.newInstance(insertResultCls, new java.util.ArrayList<>());
 
-            XposedBridge.hookAllMethods(mgrCls, "verifyCommentContent",
-                    XC_MethodReplacement.returnConstant(passed));
-            XposedBridge.hookAllMethods(mgrCls, "insertCommentComponent",
-                    XC_MethodReplacement.returnConstant(emptyInsert));
+            XpCompat.hookAllMethods(mgrCls, "verifyCommentContent",
+                    XpCompat.MethodReplacement.returnConstant(passed));
+            XpCompat.hookAllMethods(mgrCls, "insertCommentComponent",
+                    XpCompat.MethodReplacement.returnConstant(emptyInsert));
         } catch (Throwable t) {
             HookEntry.logError("Comment component hook failed", t);
         }
@@ -237,9 +233,9 @@ public final class AdBlockHooks {
 
     private static void hookAllReturnConstant(ClassLoader cl, String className, Object value, String... methods) {
         try {
-            Class<?> cls = XposedHelpers.findClass(className, cl);
+            Class<?> cls = XpCompat.findClass(className, cl);
             for (String method : methods) {
-                if (XposedBridge.hookAllMethods(cls, method, XC_MethodReplacement.returnConstant(value)).isEmpty()) {
+                if (XpCompat.hookAllMethods(cls, method, XpCompat.MethodReplacement.returnConstant(value)).isEmpty()) {
                     HookEntry.log("Method missing: " + className + "." + method);
                 }
             }

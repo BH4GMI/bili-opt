@@ -71,3 +71,11 @@
 - [x] 新增 `CleanupRule`：`OGV_PAY_TIP`、`OGV_FOLLOW_LAYER`、`OPERATION_MODULES`、`CHARGING_EXCLUSIVE`，同步更新 `SettingsActivity`、`AdBlockHooks`、`ContentCleanupHooks`，升至 `1.2.0` / `versionCode 4`。
 - [x] Gradle 9.4.1 + JDK 21 离线编译 Release/Debug，签名并安装 `cases/bili-opt/output/bili-opt-1.2.0-release-signed.apk`（SHA-256: `ED97F116570A6FAB8E2FBE531C66AC4E9DECA97B9282790CD0EF732CDCA8FBD7`）。
 - [x] 实机冷启 `tv.danmaku.bili` 并打开 `av117734700488855`，进入 `UnitedBizDetailsActivity` 正常，`LSPosedFramework` 无 `BiliOpt` 错误日志。
+
+## 2026-12-06 迁移至 Modern Xposed API（libxposed 101 / 1.3.0 / versionCode 5）
+
+- [x] 定位 LSPosed v2.2.1 (7912) 提示「此模块使用了已废弃且即将移除的功能」原因：`daemon.apk` (`Lu8.t`) 扫描 `/data/misc/apexdata/<uuid>/prefs/<pkg>/*.xml` 中带 `OTHERS_READ` 权限的文件（即 Legacy `xposedsharedprefs` / `MODE_WORLD_READABLE`）。
+- [x] 迁移至 `io.github.libxposed:api:101.0.1` + `io.github.libxposed:service:101.0.0`：
+  - `minSdk` 升至 `26`，移除 `de.robv.android.xposed:api:82`、`assets/xposed_init` 与 `AndroidManifest.xml` 中全部 Legacy `xposed*` `<meta-data>`；新增 `META-INF/xposed/{module.prop,java_init.list,scope.list}`（`minApiVersion=101`, `targetApiVersion=101`）。
+  - 新增 `XpCompat.java` 纯反射/Hook 兼容层，基于 `XposedModule` (`HookEntry`) 的 `hook(Executable).intercept(...)` 驱动全部既有 Hook；`OptConfig` 与 `SettingsActivity` 改用 `XposedInterface.getRemotePreferences` 与 `XposedServiceHelper.registerListener` + `XposedService.getRemotePreferences`。
+- [x] 清理设备残留旧 `bili_opt_prefs.xml`，签名安装 `cases/bili-opt/output/bili-opt-1.3.0-release-signed.apk`（SHA-256: `C765F0D7DCCDA8580AC30ECFAC5A5D1AD09C11E7D0C8AEF1A90326990B8D723A`），并通过诊断版实机验证 `tv.danmaku.bili` 与 `:download` 进程全部 16 条规则加载成功、无报错（随后切回 Release 签名版）。

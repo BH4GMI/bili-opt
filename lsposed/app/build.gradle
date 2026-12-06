@@ -9,10 +9,11 @@ android {
 
     defaultConfig {
         applicationId 'com.seagull.biliopt'
-        minSdk 24
+        minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName '1.2.0'
+        versionCode 5
+        versionName '1.3.0'
+        resValue 'string', 'xposed_description', 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
     }
 
     buildTypes {
@@ -20,8 +21,7 @@ android {
             buildConfigField 'boolean', 'ENABLE_DIAGNOSTICS', 'true'
             versionNameSuffix '-dev'
             manifestPlaceholders = [
-                    appLabel: 'B站极速优化（开发版）',
-                    xposedDescription: 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
+                    appLabel: 'B站极速优化（开发版）'
             ]
         }
         release {
@@ -31,14 +31,14 @@ android {
             signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             manifestPlaceholders = [
-                    appLabel: 'B站极速优化',
-                    xposedDescription: 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
+                    appLabel: 'B站极速优化'
             ]
         }
     }
 
     buildFeatures {
         buildConfig true
+        resValues true
     }
 
     lint {
@@ -52,9 +52,6 @@ android {
 }
 
 dependencies {
-    if (file('libs/api-82.jar').exists()) {
-        compileOnly files('libs/api-82.jar')
-    } else {
-        compileOnly 'de.robv.android.xposed:api:82'
-    }
+    compileOnly 'io.github.libxposed:api:101.0.1'
+    implementation 'io.github.libxposed:service:101.0.0'
 }

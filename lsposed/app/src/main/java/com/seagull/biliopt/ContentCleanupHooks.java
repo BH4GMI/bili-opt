@@ -9,10 +9,6 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 final class ContentCleanupHooks {
     private static final Set<String> PROMOTION_TYPES = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -57,11 +53,11 @@ final class ContentCleanupHooks {
     }
 
     private static void hookFeed(ClassLoader cl, boolean ads, boolean live) {
-        Class<?> adItem = XposedHelpers.findClass("com.bilibili.pegasus.api.modelv2.AdItem", cl);
-        XposedHelpers.findAndHookMethod("com.bilibili.pegasus.request.PegasusGsonParser", cl,
-                "e", "xuz0", new XC_MethodHook() {
+        Class<?> adItem = XpCompat.findClass("com.bilibili.pegasus.api.modelv2.AdItem", cl);
+        XpCompat.findAndHookMethod("com.bilibili.pegasus.request.PegasusGsonParser", cl,
+                "e", "xuz0", new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         Object item = param.getResult();
                         if (item == null) return;
                         if (ads && (adItem.isInstance(item)
@@ -81,25 +77,25 @@ final class ContentCleanupHooks {
 
     private static Object callOptional(Object item, String name) {
         try {
-            return XposedHelpers.callMethod(item, name);
+            return XpCompat.callMethod(item, name);
         } catch (NoSuchMethodError ignored) {
             return null;
         }
     }
 
     private static void hookBanner(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("hce", cl, "j", new XC_MethodHook() {
+        XpCompat.findAndHookMethod("hce", cl, "j", new XpCompat.MethodHook() {
             @Override
-            protected void afterHookedMethod(MethodHookParam param) {
+            protected void afterHookedMethod(XpCompat.MethodParam param) {
                 if (!(param.getResult() instanceof List<?>)) return;
                 List<?> original = (List<?>) param.getResult();
                 List<Object> filtered = new ArrayList<>(original.size());
                 for (Object item : original) {
                     if (item != null) {
-                        Object type = XposedHelpers.callMethod(item, "getType");
+                        Object type = XpCompat.callMethod(item, "getType");
                         if ("ad".equals(type) || "ad_compose".equals(type)
                                 || "inline_live".equals(type) || "ad_inline_live".equals(type)
-                                || XposedHelpers.callMethod(item, "d") != null) continue;
+                                || XpCompat.callMethod(item, "d") != null) continue;
                     }
                     filtered.add(item);
                 }
@@ -109,15 +105,15 @@ final class ContentCleanupHooks {
     }
 
     private static void hookHomeLiveTab(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("tv.danmaku.bili.home.tab.components.pagebuild.PageBuildComponent",
-                cl, "w", List.class, new XC_MethodHook() {
+        XpCompat.findAndHookMethod("tv.danmaku.bili.home.tab.components.pagebuild.PageBuildComponent",
+                cl, "w", List.class, new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         if (!(param.getResult() instanceof List<?>)) return;
                         List<?> original = (List<?>) param.getResult();
                         List<Object> filtered = new ArrayList<>(original.size());
                         for (Object entry : original) {
-                            String route = entry == null ? null : (String) XposedHelpers.getObjectField(entry, "c");
+                            String route = entry == null ? null : (String) XpCompat.getObjectField(entry, "c");
                             if (route == null || !route.startsWith("bilibili://live/home")) {
                                 filtered.add(entry);
                             }
@@ -131,11 +127,11 @@ final class ContentCleanupHooks {
     }
 
     private static void hookSearch(ClassLoader cl) {
-        Class<?> adItem = XposedHelpers.findClass("com.bilibili.search2.api.SearchAdItem", cl);
-        XposedHelpers.findAndHookMethod("com.alibaba.fastjson.JSON", cl, "parseObject",
-                String.class, Class.class, new XC_MethodHook() {
+        Class<?> adItem = XpCompat.findClass("com.bilibili.search2.api.SearchAdItem", cl);
+        XpCompat.findAndHookMethod("com.alibaba.fastjson.JSON", cl, "parseObject",
+                String.class, Class.class, new XpCompat.MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
                         if (param.args[1] == adItem) param.setResult(null);
                     }
                 });
@@ -143,12 +139,12 @@ final class ContentCleanupHooks {
 
     private static void hookAutoRefresh(ClassLoader cl) {
         String vm = "com.bilibili.pegasus.vm.PegasusViewModel";
-        XposedHelpers.findAndHookMethod(vm, cl, "H1", vm, boolean.class,
+        XpCompat.findAndHookMethod(vm, cl, "H1", vm, boolean.class,
                 "com.bilibili.pegasus.data.request.PegasusFlush", String.class, String.class,
                 "ply0", String.class, int.class, int.class, "kotlin.jvm.functions.Function0",
-                int.class, new XC_MethodHook() {
+                int.class, new XpCompat.MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
                         Object flush = param.args[2];
                         if (!(flush instanceof Enum<?>)) return;
                         String name = ((Enum<?>) flush).name();
@@ -160,11 +156,11 @@ final class ContentCleanupHooks {
     }
 
     private static void hookPublishButton(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("com.bilibili.lib.homepage.widget.HomeTabPublishView", cl,
+        XpCompat.findAndHookMethod("com.bilibili.lib.homepage.widget.HomeTabPublishView", cl,
                 "f", int.class, "com.bilibili.lib.homepage.widget.TabHost$h",
-                "com.bilibili.lib.homepage.widget.TabHost", new XC_MethodHook() {
+                "com.bilibili.lib.homepage.widget.TabHost", new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         View item = (View) param.thisObject;
                         ViewParent parent = item.getParent();
                         while (parent instanceof View && !(parent instanceof LinearLayout)) {
@@ -178,14 +174,14 @@ final class ContentCleanupHooks {
     }
 
     private static void hookRelatedPromotions(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod(
+        XpCompat.findAndHookMethod(
                 "com.bilibili.ship.theseus.united.page.intro.module.relate.DetailRelateService", cl,
-                "a", "jh82", new XC_MethodHook() {
+                "a", "jh82", new XpCompat.MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
                         Object card = param.args[0];
                         if (card == null) return;
-                        Object type = XposedHelpers.getObjectField(card, "a");
+                        Object type = XpCompat.getObjectField(card, "a");
                         if (type instanceof Enum<?> && PROMOTION_TYPES.contains(((Enum<?>) type).name())) {
                             param.setResult(null);
                         }
@@ -203,18 +199,18 @@ final class ContentCleanupHooks {
                 "bilibili://mall/mine", "bilibili://mall/order/list", "bilibili://main/drawer/live-center",
                 "https://manga.bilibili.com", "bilibili://main/drawer/upper-hot",
                 "bilibili://main/drawer/upper-academy"};
-        XposedHelpers.findAndHookMethod("com.bilibili.lib.homepage.mine.MenuGroupV2$Item", cl,
-                "getLocalShow", new XC_MethodHook() {
+        XpCompat.findAndHookMethod("com.bilibili.lib.homepage.mine.MenuGroupV2$Item", cl,
+                "getLocalShow", new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         if (!Boolean.TRUE.equals(param.getResult())) return;
                         Object item = param.thisObject;
-                        String title = (String) XposedHelpers.callMethod(item, "getTitle");
+                        String title = (String) XpCompat.callMethod(item, "getTitle");
                         if (titles.contains(title)) {
                             param.setResult(false);
                             return;
                         }
-                        String url = (String) XposedHelpers.callMethod(item, "getUri");
+                        String url = (String) XpCompat.callMethod(item, "getUri");
                         if (url == null) return;
                         String path = Uri.parse(url).buildUpon().clearQuery().fragment(null).build().toString();
                         for (String route : routes) {
@@ -228,40 +224,40 @@ final class ContentCleanupHooks {
     }
 
     private static void hookAdDanmaku(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("com.bilibili.playerbizcommon.biliad.BiliAdDanmakuViewModelv2$Companion",
+        XpCompat.findAndHookMethod("com.bilibili.playerbizcommon.biliad.BiliAdDanmakuViewModelv2$Companion",
                 cl, "setAdDanmakuInfo", Activity.class, "com.bilibili.playerbizcommon.biliad.AdDanmakuInfo",
-                new XC_MethodHook() {
+                new XpCompat.MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
                         param.args[1] = null;
                     }
                 });
     }
 
     private static void hookCommentAdLinks(ClassLoader cl) {
-        Class<?> ability = XposedHelpers.findClass("com.bilibili.ad.adview.comment.AdCommentAbility", cl);
+        Class<?> ability = XpCompat.findClass("com.bilibili.ad.adview.comment.AdCommentAbility", cl);
         for (String suffix : new String[]{"Default", "Following", "Story", "StoryImage", "Ugc"}) {
-            XposedBridge.hookAllMethods(ability, "handleAdCommentClickFor" + suffix,
-                    XC_MethodReplacement.returnConstant(false));
+            XpCompat.hookAllMethods(ability, "handleAdCommentClickFor" + suffix,
+                    XpCompat.MethodReplacement.returnConstant(false));
         }
     }
 
     private static void hookOgvPopup(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("com.bilibili.ship.theseus.ogv.activity.OgvActivityVo",
-                cl, "c", new XC_MethodHook() {
+        XpCompat.findAndHookMethod("com.bilibili.ship.theseus.ogv.activity.OgvActivityVo",
+                cl, "c", new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         if (!param.hasThrowable()) param.setResult(null);
                     }
                 });
     }
 
     private static void hookOgvPayTip(ClassLoader cl) {
-        Class<?> combineCls = XposedHelpers.findClass(
+        Class<?> combineCls = XpCompat.findClass(
                 "com.bilibili.ship.theseus.ogv.intro.paybar.OgvPayBarUIComponentService$create$1$1$2", cl);
-        XposedBridge.hookAllMethods(combineCls, "invoke", new XC_MethodHook() {
+        XpCompat.hookAllMethods(combineCls, "invoke", new XpCompat.MethodHook() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
+            protected void beforeHookedMethod(XpCompat.MethodParam param) {
                 if (param.args != null && param.args.length >= 2 && param.args[0] != null
                         && param.args[0].getClass().getName().endsWith(".PayTip")) {
                     param.args[0] = null;
@@ -271,12 +267,12 @@ final class ContentCleanupHooks {
     }
 
     private static void hookOgvFollowLayer(ClassLoader cl) {
-        Class<?> eventCls = XposedHelpers.findClass("j3p1", cl);
+        Class<?> eventCls = XpCompat.findClass("j3p1", cl);
         hookBty0NoOp(cl, eventCls, "iut1");
     }
 
     private static void hookOperationModules(ClassLoader cl) {
-        Class<?> eventCls = XposedHelpers.findClass("j3p1", cl);
+        Class<?> eventCls = XpCompat.findClass("j3p1", cl);
         String[] wrappers = {
                 "ptt1", // ACTIVITY_GUIDANCE_BAR (限免票/活动引导横幅)
                 "ntt1", // OGV_LIVE_RESERVE (OGV 直播预约条)
@@ -296,15 +292,15 @@ final class ContentCleanupHooks {
     }
 
     private static void hookBty0NoOp(ClassLoader cl, Class<?> eventCls, String wrapperClassName) {
-        XposedHelpers.findAndHookMethod(wrapperClassName, cl, "a", eventCls,
-                XC_MethodReplacement.DO_NOTHING);
+        XpCompat.findAndHookMethod(wrapperClassName, cl, "a", eventCls,
+                XpCompat.MethodReplacement.DO_NOTHING);
     }
 
     private static void hookChargingExclusive(ClassLoader cl) {
-        XposedHelpers.findAndHookMethod("com.bilibili.bplus.followingcard.helper.CardDeserializeHelper",
-                cl, "a", List.class, new XC_MethodHook() {
+        XpCompat.findAndHookMethod("com.bilibili.bplus.followingcard.helper.CardDeserializeHelper",
+                cl, "a", List.class, new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         if (!(param.args[0] instanceof List<?>)) return;
                         List<?> list = (List<?>) param.args[0];
                         if (list.isEmpty()) return;
@@ -323,9 +319,9 @@ final class ContentCleanupHooks {
 
     private static boolean isUgcPayCard(Object card) {
         try {
-            Object info = XposedHelpers.getObjectField(card, "cardInfo");
+            Object info = XpCompat.getObjectField(card, "cardInfo");
             if (info != null && info.getClass().getName().contains("RepostFollowingCard")) {
-                Object origin = XposedHelpers.getObjectField(info, "originalCard");
+                Object origin = XpCompat.getObjectField(info, "originalCard");
                 if (origin != null) {
                     return isVideoCardUgcPay(origin);
                 }
@@ -339,7 +335,7 @@ final class ContentCleanupHooks {
     private static boolean isVideoCardUgcPay(Object obj) {
         if (obj == null) return false;
         try {
-            return Boolean.TRUE.equals(XposedHelpers.callMethod(obj, "isUgcPay"));
+            return Boolean.TRUE.equals(XpCompat.callMethod(obj, "isUgcPay"));
         } catch (Throwable ignored) {
             return false;
         }
