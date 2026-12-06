@@ -1,0 +1,2 @@
+-keep class com.seagull.biliopt.HookEntry { *; }
+-dontwarn de.robv.android.xposed.**

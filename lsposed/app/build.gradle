@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.seagull.biliopt'
+    compileSdk 36
+    buildToolsVersion '36.1.0'
+
+    defaultConfig {
+        applicationId 'com.seagull.biliopt'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField 'boolean', 'ENABLE_DIAGNOSTICS', 'true'
+            versionNameSuffix '-dev'
+            manifestPlaceholders = [
+                    appLabel: 'B站极速优化（开发版）',
+                    xposedDescription: 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
+            ]
+        }
+        release {
+            buildConfigField 'boolean', 'ENABLE_DIAGNOSTICS', 'false'
+            minifyEnabled true
+            shrinkResources false
+            signingConfig signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            manifestPlaceholders = [
+                    appLabel: 'B站极速优化',
+                    xposedDescription: 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
+            ]
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    compileOnly files('libs/api-82.jar')
+}
