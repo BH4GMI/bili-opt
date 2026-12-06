@@ -24,6 +24,7 @@ public class HookEntry implements IXposedHookLoadPackage {
         if (TARGET_PKG.equals(processName) || processName.isEmpty()) {
             StoryRemovalHooks.install(lpparam.classLoader, cfg);
             AdBlockHooks.install(lpparam.classLoader, cfg);
+            ContentCleanupHooks.install(lpparam.classLoader, cfg.cleanupRules);
         }
     }
 

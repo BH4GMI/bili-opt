@@ -91,8 +91,17 @@ public class SettingsActivity extends Activity {
         // Section 4: 去广告
         addSectionTitle(root, "广告屏蔽 (9.22.0)", accent);
         LinearLayout c4 = createCard(cardColor);
-        addToggle(c4, "block_ads", true, "启用详情页/暂停页/直播广告屏蔽", "屏蔽暂停大卡、相关推荐广告、直播运营卡与种草浮层", titleColor, subColor, dividerColor, false);
+        addToggle(c4, "block_ads", true, "启用全场景商业广告屏蔽", "屏蔽开屏/暂停/带货/结束页/现代商业弹幕/Story/动态/空间/直播广告及评论经营引导", titleColor, subColor, dividerColor, false);
         root.addView(c4);
+
+        addSectionTitle(root, "内容净化", accent);
+        LinearLayout cleanupCard = createCard(cardColor);
+        CleanupRule[] rules = CleanupRule.values();
+        for (CleanupRule rule : rules) {
+            addToggle(cleanupCard, rule.key, true, rule.title, rule.description,
+                    titleColor, subColor, dividerColor, rule.ordinal() < rules.length - 1);
+        }
+        root.addView(cleanupCard);
 
         // Section 5: 更多可选项（默认关闭）
         addSectionTitle(root, "更多可选项（默认关闭，按需开启）", accent);

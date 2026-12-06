@@ -1,10 +1,6 @@
 package com.seagull.biliopt;
 
-import android.app.Activity;
-import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XC_MethodReplacement;
@@ -12,7 +8,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 public final class StoryRemovalHooks {
-    private static final Pattern STORY_AID_PATTERN = Pattern.compile("story(?:_translucent)?/(\\d+)");
+    private static final Pattern VIDEO_ID = Pattern.compile("(?i)(?:av)?[1-9][0-9]*|BV[0-9A-Za-z]{10}");
 
     private StoryRemovalHooks() {}
 
@@ -40,21 +36,26 @@ public final class StoryRemovalHooks {
             }
         }
 
+        if (cfg.hideStoryPlayerBtn) {
+            hideStoryControls(cl);
+        }
+
         if (cfg.rewriteVerticalAv) {
             try {
                 Class<?> basicItemCls = XposedHelpers.findClass("com.bilibili.pegasus.api.model.BasicIndexItem", cl);
-                XposedBridge.hookAllConstructors(basicItemCls, new XC_MethodHook() {
+                XposedHelpers.findAndHookMethod(basicItemCls, "getUri", new XC_MethodHook() {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
-                        rewriteVerticalCard(param.thisObject);
-                    }
-                });
-                XposedBridge.hookAllMethods(basicItemCls, "setGoTo", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        if (param.args != null && param.args.length > 0 && "vertical_av".equals(param.args[0])) {
-                            param.args[0] = "av";
-                        }
+                        String url = (String) param.getResult();
+                        if (url == null || !"vertical_av".equals(
+                                XposedHelpers.getObjectField(param.thisObject, "goTo"))) return;
+                        Uri uri = Uri.parse(url);
+                        if (!isStoryUri(uri)) return;
+                        String id = findVideoId(uri, null);
+                        if (id == null) return;
+                        Uri target = uri.buildUpon().scheme("bilibili").authority("video")
+                                .path("/" + id.replaceFirst("(?i)^av", "")).build();
+                        param.setResult(target.toString());
                     }
                 });
             } catch (Throwable t) {
@@ -63,55 +64,120 @@ public final class StoryRemovalHooks {
         }
 
         if (cfg.lazyMall || cfg.redirectStoryRoute) {
-            try {
-                Class<?> blRouterCls = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
-                final boolean doMall = cfg.lazyMall;
-                final boolean doStory = cfg.redirectStoryRoute;
-                XposedBridge.hookAllMethods(blRouterCls, "newCall", new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        if (param.args == null || param.args.length == 0 || param.args[0] == null) {
-                            return;
-                        }
-                        Object routeRequest = param.args[0];
-                        Uri uri = null;
-                        try {
-                            uri = (Uri) XposedHelpers.callMethod(routeRequest, "getUri");
-                        } catch (Throwable ignored) {}
-                        if (uri == null) {
-                            return;
-                        }
-                        String s = uri.toString();
-                        if (doMall && (s.contains("bilibili://mall") || s.contains("mall.bilibili.com"))) {
-                            StartupOptHooks.ensureMallBooted();
-                            return;
-                        }
-                        if (doStory && (s.contains("://story_shortcut") || s.contains("://story/") || s.contains("://story_translucent/"))) {
-                            String aid = extractAid(s);
-                            if (aid != null) {
-                                Uri videoUri = Uri.parse("bilibili://video/" + aid);
-                                try {
-                                    XposedHelpers.setObjectField(routeRequest, "uri", videoUri);
-                                    HookEntry.log("Redirected BLRouter story -> video/" + aid);
-                                } catch (Throwable ignored) {}
-                            } else {
-                                HookEntry.log("Blocked story route: " + s);
-                                try {
-                                    XposedHelpers.setObjectField(routeRequest, "uri", Uri.parse("bilibili://blocked_story_noop"));
-                                } catch (Throwable ignored) {}
+            installRouterHook(cl, cfg);
+        }
+        if (cfg.redirectStoryRoute) {
+            installStoryInterceptor(cl);
+        }
+    }
+
+    private static void hideStoryControls(ClassLoader cl) {
+        try {
+            Class<?> service = XposedHelpers.findClass(
+                    "com.bilibili.ship.theseus2.united.page.story.StoryEntranceService", cl);
+            String modifier = "androidx.compose.ui.Modifier";
+            String composer = "androidx.compose.runtime.Composer";
+            XposedHelpers.findAndHookMethod(service, "a", String.class, String.class,
+                    service.getName() + "$StoryControlSource", "kotlin.jvm.functions.Function1",
+                    boolean.class, modifier, composer, int.class, XC_MethodReplacement.DO_NOTHING);
+            XposedHelpers.findAndHookMethod(service, "b", modifier, composer, int.class,
+                    XC_MethodReplacement.DO_NOTHING);
+        } catch (Throwable t) {
+            HookEntry.logError("Story Compose controls hook failed", t);
+        }
+    }
+
+    private static void installRouterHook(ClassLoader cl, OptConfig cfg) {
+        try {
+            Class<?> router = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
+            XposedHelpers.findAndHookMethod(router, "newCall",
+                    "com.bilibili.lib.blrouter.RouteRequest", android.content.Context.class,
+                    "androidx.fragment.app.Fragment", "com.bilibili.lib.blrouter.RequestMode",
+                    boolean.class, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            Object request = param.args[0];
+                            Uri uri = (Uri) XposedHelpers.callMethod(request, "getTargetUri");
+                            if (uri == null) return;
+                            String host = uri.getHost();
+                            if (cfg.lazyMall && (("bilibili".equals(uri.getScheme()) && "mall".equals(host))
+                                    || "mall.bilibili.com".equals(host))) {
+                                StartupOptHooks.ensureMallBooted();
                             }
+                            if (!cfg.redirectStoryRoute || !isStoryUri(uri)) return;
+
+                            param.args[0] = buildStoryReplacement(request, uri);
                         }
-                    }
-                });
-            } catch (Throwable t) {
-                HookEntry.logError("BLRouter.newCall hook failed", t);
+                    });
+        } catch (Throwable t) {
+            HookEntry.logError("Story and mall router hook failed", t);
+        }
+    }
+
+    private static void installStoryInterceptor(ClassLoader cl) {
+        try {
+            Class<?> requestKt = XposedHelpers.findClass("com.bilibili.lib.blrouter.RouteRequestKt", cl);
+            XposedHelpers.findAndHookMethod("t3o2", cl, "intercept",
+                    "com.bilibili.lib.blrouter.RouteInterceptor$Chain", new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            Object request = XposedHelpers.callMethod(param.args[0], "getRequest");
+                            Uri uri = (Uri) XposedHelpers.callMethod(request, "getTargetUri");
+                            if (uri == null || !isStoryUri(uri)) return;
+                            Object replacement = buildStoryReplacement(request, uri);
+                            param.setResult(XposedHelpers.callStaticMethod(requestKt,
+                                    "redirectTo", request, replacement));
+                        }
+                    });
+        } catch (Throwable t) {
+            HookEntry.logError("Story interceptor hook failed", t);
+        }
+    }
+
+    private static Object buildStoryReplacement(Object request, Uri uri) {
+        Object extras = XposedHelpers.callMethod(request, "getExtras");
+        String id = findVideoId(uri, extras);
+        Object builder = XposedHelpers.callMethod(request, "newBuilder");
+        Uri target = id == null ? Uri.parse("bilibili://bili_opt_disabled_story")
+                : uri.buildUpon().scheme("bilibili").authority("united_video").build();
+        XposedHelpers.callMethod(builder, "setTargetUri", target);
+        if (id != null) {
+            Object mutable = XposedHelpers.callMethod(builder, "getExtras");
+            boolean bvid = id.regionMatches(true, 0, "BV", 0, 2);
+            String value = bvid ? "BV" + id.substring(2) : id.replaceFirst("(?i)^av", "");
+            XposedHelpers.callMethod(mutable, "put", bvid ? "bvid" : "aid", value);
+        }
+        HookEntry.log("Story route " + uri.getHost() + (id == null ? " suppressed" : " redirected"));
+        return XposedHelpers.callMethod(builder, "build");
+    }
+
+    private static boolean isStoryUri(Uri uri) {
+        String host = uri.getHost();
+        return ("bilibili".equals(uri.getScheme()) || "experimental-bilibili".equals(uri.getScheme()))
+                && ("story".equals(host)
+                || "story_translucent".equals(host) || "story_shortcut".equals(host));
+    }
+
+    private static String findVideoId(Uri uri, Object extras) {
+        for (String key : new String[]{"bvid", "aid", "id", "avid", "param"}) {
+            String id = uri.getQueryParameter(key);
+            if (validVideoId(id)) return id;
+        }
+        if (!uri.getPathSegments().isEmpty()) {
+            String id = uri.getPathSegments().get(0);
+            if (validVideoId(id)) return id;
+        }
+        if (extras != null) {
+            for (String key : new String[]{"bvid", "aid", "id", "avid", "param"}) {
+                String id = (String) XposedHelpers.callMethod(extras, "get", key);
+                if (validVideoId(id)) return id;
             }
         }
+        return null;
+    }
 
-        if (cfg.redirectStoryRoute) {
-            hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryVideoActivity");
-            hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryTransparentActivity");
-        }
+    private static boolean validVideoId(String id) {
+        return id != null && VIDEO_ID.matcher(id).matches();
     }
 
     private static void hookTopLeftTab(ClassLoader cl, String className, String methodName) {
@@ -133,79 +199,4 @@ public final class StoryRemovalHooks {
         }
     }
 
-    private static void rewriteVerticalCard(Object item) {
-        if (item == null) return;
-        try {
-            Object goTo = XposedHelpers.getObjectField(item, "goTo");
-            if ("vertical_av".equals(goTo)) {
-                XposedHelpers.setObjectField(item, "goTo", "av");
-                Object uri = XposedHelpers.getObjectField(item, "uri");
-                if (uri instanceof String) {
-                    String s = (String) uri;
-                    String aid = extractAid(s);
-                    if (aid != null) {
-                        XposedHelpers.setObjectField(item, "uri", "bilibili://video/" + aid);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static void hookStoryActivityFallback(ClassLoader cl, String activityClassName) {
-        try {
-            Class<?> actCls = XposedHelpers.findClass(activityClassName, cl);
-            XposedBridge.hookAllMethods(actCls, "onCreate", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    Activity act = (Activity) param.thisObject;
-                    Intent intent = act.getIntent();
-                    String aid = extractAidFromIntent(intent);
-                    if (aid != null) {
-                        Intent videoIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("bilibili://video/" + aid));
-                        videoIntent.setPackage(act.getPackageName());
-                        try {
-                            act.startActivity(videoIntent);
-                            HookEntry.log("Fallback redirected " + activityClassName + " -> video/" + aid);
-                        } catch (Throwable t) {
-                            HookEntry.logError("Fallback video redirect failed", t);
-                        }
-                    } else {
-                        HookEntry.log("Closed Story activity without aid: " + activityClassName);
-                    }
-                    act.finish();
-                    act.overridePendingTransition(0, 0);
-                }
-            });
-        } catch (Throwable t) {
-            HookEntry.logError("StoryActivity fallback hook failed: " + activityClassName, t);
-        }
-    }
-
-    private static String extractAid(String s) {
-        if (s == null) return null;
-        Matcher m = STORY_AID_PATTERN.matcher(s);
-        return m.find() ? m.group(1) : null;
-    }
-
-    private static String extractAidFromIntent(Intent intent) {
-        if (intent == null) return null;
-        Uri data = intent.getData();
-        if (data != null) {
-            String aid = extractAid(data.toString());
-            if (aid != null) return aid;
-        }
-        Bundle extras = intent.getExtras();
-        if (extras != null) {
-            for (String key : new String[]{"aid", "avid", "id", "param"}) {
-                Object v = extras.get(key);
-                if (v != null) {
-                    String vs = String.valueOf(v);
-                    if (vs.matches("\\d+")) {
-                        return vs;
-                    }
-                }
-            }
-        }
-        return null;
-    }
 }
