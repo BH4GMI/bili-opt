@@ -9,8 +9,10 @@ import de.robv.android.xposed.XposedHelpers;
 public final class AdBlockHooks {
     private AdBlockHooks() {}
 
-    public static void install(ClassLoader cl) {
-        // 1. 开屏广告跳过
+    public static void install(ClassLoader cl, OptConfig cfg) {
+        if (!cfg.blockAds) {
+            return;
+        }
         try {
             Class<?> splashExt = XposedHelpers.findClassIfExists(
                     "tv.danmaku.bili.ui.splash.MainActivitySplashComponentExtKt", cl);
@@ -21,7 +23,6 @@ public final class AdBlockHooks {
             HookEntry.logError("Splash ad hook failed", t);
         }
 
-        // 2. 详情页暂停广告 (9.22.0 VDPausedPage.requestPausedPage -> null)
         try {
             Class<?> pausedCls = XposedHelpers.findClass(
                     "com.bilibili.ad.adview.videodetail.pausedpage.VDPausedPage", cl);
@@ -30,14 +31,12 @@ public final class AdBlockHooks {
             HookEntry.logError("VDPausedPage hook failed", t);
         }
 
-        // 3. 详情页相关推荐广告
         try {
             Class<?> relateAdCls = XposedHelpers.findClass(
                     "com.bilibili.ad.adview.videodetail.relate.VideoRelateAdViewFactory", cl);
             XposedBridge.hookAllMethods(relateAdCls, "createView", XC_MethodReplacement.returnConstant(null));
         } catch (Throwable ignored) {}
 
-        // 4. 直播广告卡片 & 直播间运营容器
         try {
             Class<?> adLiveCls = XposedHelpers.findClass(
                     "com.bilibili.ad.adview.live.AdLiveCardServiceImpl", cl);
@@ -64,7 +63,6 @@ public final class AdBlockHooks {
             });
         } catch (Throwable ignored) {}
 
-        // 5. 种草浮层 & 评论广告展示上报禁用
         try {
             Class<?> plantCls = XposedHelpers.findClass("com.bilibili.ad.adview.videodetail.plantseeds.PlantSeedsSection", cl);
             XposedBridge.hookAllMethods(plantCls, "getView", XC_MethodReplacement.returnConstant(null));
