@@ -9,7 +9,10 @@ import de.robv.android.xposed.XposedHelpers;
 public final class AdBlockHooks {
     private AdBlockHooks() {}
 
-    public static void install(ClassLoader cl) {
+    public static void install(ClassLoader cl, OptConfig cfg) {
+        if (!cfg.blockAds) {
+            return;
+        }
         try {
             Class<?> splashExt = XposedHelpers.findClassIfExists(
                     "tv.danmaku.bili.ui.splash.MainActivitySplashComponentExtKt", cl);
