@@ -200,7 +200,7 @@ public final class XpCompat {
                 c = c.getSuperclass();
             }
         }
-        throw new RuntimeException(new NoSuchMethodException(clazz.getName() + "#" + methodName + Arrays.toString(parameterTypes)));
+        throw new NoSuchMethodError(clazz.getName() + "#" + methodName + Arrays.toString(parameterTypes));
     }
 
     private static Field findField(Class<?> clazz, String fieldName) {
@@ -214,7 +214,7 @@ public final class XpCompat {
                 c = c.getSuperclass();
             }
         }
-        throw new RuntimeException(new NoSuchFieldException(clazz.getName() + "#" + fieldName));
+        throw new NoSuchFieldError(clazz.getName() + "#" + fieldName);
     }
 
     public static Object getObjectField(Object obj, String fieldName) {
@@ -284,7 +284,7 @@ public final class XpCompat {
             }
             c = c.getSuperclass();
         }
-        throw new RuntimeException(new NoSuchMethodException(clazz.getName() + "#" + methodName));
+        throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
     }
 
     private static boolean matches(Class<?>[] paramTypes, Object[] args) {
