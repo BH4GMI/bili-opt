@@ -27,6 +27,7 @@ public final class OptConfig {
     public boolean redirectStoryRoute = true;
 
     public boolean blockAds = true;
+    final java.util.EnumSet<CleanupRule> cleanupRules = java.util.EnumSet.allOf(CleanupRule.class);
 
     // 更多可选项（默认关闭）
     public boolean skipBangumi = false;
@@ -83,6 +84,9 @@ public final class OptConfig {
         redirectStoryRoute = p.getBoolean("redirect_story_route", true);
 
         blockAds = p.getBoolean("block_ads", true);
+        for (CleanupRule rule : CleanupRule.values()) {
+            if (!rule.enabled(p)) cleanupRules.remove(rule);
+        }
 
         skipBangumi = p.getBoolean("skip_bangumi", false);
         skipColumn = p.getBoolean("skip_column", false);
