@@ -2,6 +2,8 @@ package com.seagull.biliopt;
 
 import android.app.Application;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XC_MethodReplacement;
@@ -24,73 +26,85 @@ public final class StartupOptHooks {
         }
     }
 
-    public static void install(ClassLoader cl, String processName) {
+    public static void install(ClassLoader cl, String processName, OptConfig cfg) {
         hostClassLoader = cl;
         Object unit = getUnitInstance(cl);
 
-        // 1. 跳过不需要的 Gripper 业务模块 (保留 music_module, bili_miui_relay_module, bangumi, column, dynamic, following)
-        String[] skipBootMethods = {
-                "bootAd",
-                "bootGameCenter",
-                "bootLive",
-                "bootLiveHome",
-                "bootLiveStreaming",
-                "bootPUGV",
-                "bootSmallApp"
-        };
+        List<String> skipBootMethods = new ArrayList<>();
+        if (cfg.skipAdModule) skipBootMethods.add("bootAd");
+        if (cfg.skipGameCenter) {
+            skipBootMethods.add("bootGameCenter");
+            skipBootMethods.add("bootSmallApp");
+        }
+        if (cfg.skipLive) {
+            skipBootMethods.add("bootLive");
+            skipBootMethods.add("bootLiveHome");
+            skipBootMethods.add("bootLiveStreaming");
+        }
+        if (cfg.skipPugv) skipBootMethods.add("bootPUGV");
+        if (cfg.skipBangumi) skipBootMethods.add("bootBangumi");
+        if (cfg.skipColumn) skipBootMethods.add("bootColumn");
+        if (cfg.skipDynamic) {
+            skipBootMethods.add("bootDynamicView");
+            skipBootMethods.add("bootDynamicView2");
+            skipBootMethods.add("bootFollowing");
+        }
+        if (cfg.skipMusic) skipBootMethods.add("bootMusic");
+        if (cfg.skipMiuiRelay) skipBootMethods.add("bootMiuiRelay");
+
         try {
             Class<?> bootCls = XposedHelpers.findClass("com.bilibili.gripper.bootstrap.BootsStrapKt", cl);
             for (String m : skipBootMethods) {
                 hookReturnUnit(bootCls, m, unit);
             }
-            // 会员购 (bootMall): 启动时跳过，保存 GBiliContext 等点开再懒加载
-            XposedBridge.hookAllMethods(bootCls, "bootMall", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (!mallBooted.get() && param.args != null && param.args.length > 0 && param.args[0] != null) {
-                        savedMallContext = param.args[0];
-                        HookEntry.log("Deferred bootMall at startup");
-                        param.setResult(unit);
+            if (cfg.lazyMall) {
+                XposedBridge.hookAllMethods(bootCls, "bootMall", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (!mallBooted.get() && param.args != null && param.args.length > 0 && param.args[0] != null) {
+                            savedMallContext = param.args[0];
+                            HookEntry.log("Deferred bootMall at startup");
+                            param.setResult(unit);
+                        }
                     }
-                }
-            });
+                });
+            }
         } catch (Throwable t) {
             HookEntry.logError("BootsStrapKt hook failed", t);
         }
 
-        // 2. 禁用 WebView 内核强更与异步预热 (避免启动拉起 :web 和 2 个 Chromium 沙盒进程)
-        try {
-            Class<?> entryPointCls = XposedHelpers.findClass("com.bilibili.lib.performance.EntryPointKt", cl);
-            String[] falseFlags = {
-                    "getWebViewKernelUpgradeEnable",
-                    "getWebViewKernelUpgradeConfigEnable",
-                    "getWebViewUiForceWait",
-                    "getWebViewUiForceWaitConfigEnable",
-                    "getWebViewKernelSelfCheckEnable"
-            };
-            for (String f : falseFlags) {
-                XposedBridge.hookAllMethods(entryPointCls, f, XC_MethodReplacement.returnConstant(Boolean.FALSE));
+        if (cfg.disableWebViewPreheat) {
+            try {
+                Class<?> entryPointCls = XposedHelpers.findClass("com.bilibili.lib.performance.EntryPointKt", cl);
+                String[] falseFlags = {
+                        "getWebViewKernelUpgradeEnable",
+                        "getWebViewKernelUpgradeConfigEnable",
+                        "getWebViewUiForceWait",
+                        "getWebViewUiForceWaitConfigEnable",
+                        "getWebViewKernelSelfCheckEnable"
+                };
+                for (String f : falseFlags) {
+                    XposedBridge.hookAllMethods(entryPointCls, f, XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                }
+            } catch (Throwable t) {
+                HookEntry.logError("EntryPointKt WebView flags failed", t);
             }
-        } catch (Throwable t) {
-            HookEntry.logError("EntryPointKt WebView flags failed", t);
+
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.InitWebViewKernelUpgradeKt", "startWebViewKernelUpgrade", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.InitWebViewKernelUpgradeKt", "startForcedWebViewKernelUpgrade", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.WebViewStartUpOptKt", "startUpWebViewAfterKernelHook", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.InitWebviewOfflineKt", "updateWebviewOfflineRules", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.PreGetCookieManagerKt", "preGetCookieManager", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.PreGetCookieManagerKt", "preGetCookieManagerProvider", unit);
         }
 
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.InitWebViewKernelUpgradeKt", "startWebViewKernelUpgrade", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.InitWebViewKernelUpgradeKt", "startForcedWebViewKernelUpgrade", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.WebViewStartUpOptKt", "startUpWebViewAfterKernelHook", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.InitWebviewOfflineKt", "updateWebviewOfflineRules", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.PreGetCookieManagerKt", "preGetCookieManager", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.bwebview.PreGetCookieManagerKt", "preGetCookieManagerProvider", unit);
-
-        // 3. 禁用小游戏 / 小程序预热 (flash.*)
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.miniruntime.PreheatMiniRuntimeXKt", "preheatMiniRuntimeX", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.game.watchandplay.RestoreMiniGameWidgetOnStartupKt", "restoreMiniGameWidgetOnStartup", unit);
-        hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.storage.InitFlashStorageKt", "initFlashStorage", unit);
+        if (cfg.skipGameCenter) {
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.miniruntime.PreheatMiniRuntimeXKt", "preheatMiniRuntimeX", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.game.watchandplay.RestoreMiniGameWidgetOnStartupKt", "restoreMiniGameWidgetOnStartup", unit);
+            hookReturnUnitByClass(cl, "com.bilibili.gripper.container.flash.storage.InitFlashStorageKt", "initFlashStorage", unit);
+        }
     }
 
-    /**
-     * 当用户点击会员购路由或 Tab 时触发一次真正的 mall 初始化。
-     */
     public static void ensureMallBooted() {
         if (mallBooted.get()) {
             return;
