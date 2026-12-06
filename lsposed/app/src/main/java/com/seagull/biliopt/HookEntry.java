@@ -16,12 +16,14 @@ public class HookEntry implements IXposedHookLoadPackage {
         String processName = lpparam.processName != null ? lpparam.processName : "";
         log("Loaded in process: " + processName);
 
-        PowerOptHooks.install(lpparam.classLoader, processName);
-        StartupOptHooks.install(lpparam.classLoader, processName);
+        OptConfig cfg = OptConfig.loadForXposed();
+
+        PowerOptHooks.install(lpparam.classLoader, processName, cfg);
+        StartupOptHooks.install(lpparam.classLoader, processName, cfg);
 
         if (TARGET_PKG.equals(processName) || processName.isEmpty()) {
-            StoryRemovalHooks.install(lpparam.classLoader);
-            AdBlockHooks.install(lpparam.classLoader);
+            StoryRemovalHooks.install(lpparam.classLoader, cfg);
+            AdBlockHooks.install(lpparam.classLoader, cfg);
         }
     }
 
