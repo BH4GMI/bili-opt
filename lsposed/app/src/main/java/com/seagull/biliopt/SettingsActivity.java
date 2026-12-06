@@ -15,13 +15,22 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import io.github.libxposed.service.XposedService;
+import io.github.libxposed.service.XposedServiceHelper;
+
 public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
+    private final List<Runnable> refreshTasks = new ArrayList<>();
+    private boolean refreshingUi;
+    private TextView statusText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = OptConfig.getWritablePrefs(this);
+        prefs = OptConfig.getLocalFallbackPrefs(this);
 
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
@@ -53,11 +62,12 @@ public class SettingsActivity extends Activity {
         root.addView(header);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("默认开启已精简项；修改开关后强杀重开哔哩哔哩生效");
+        subtitle.setText("正在连接 LSPosed 远程配置服务（RemotePreferences）…");
         subtitle.setTextColor(subColor);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         subtitle.setPadding(0, dp(4), 0, dp(16));
         root.addView(subtitle);
+        statusText = subtitle;
 
         // Section 1: 启动与业务模块
         addSectionTitle(root, "启动加速与模块精简", accent);
@@ -128,6 +138,39 @@ public class SettingsActivity extends Activity {
         root.addView(resetBtn);
 
         setContentView(scroll);
+
+        XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
+            @Override
+            public void onServiceBind(XposedService service) {
+                SharedPreferences remote = service.getRemotePreferences(OptConfig.PREFS_NAME);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    prefs = remote;
+                    refreshingUi = true;
+                    try {
+                        for (Runnable r : refreshTasks) {
+                            r.run();
+                        }
+                    } finally {
+                        refreshingUi = false;
+                    }
+                    if (statusText != null) {
+                        statusText.setText("已连接 " + service.getFrameworkName() + " "
+                                + service.getFrameworkVersion() + " · RemotePreferences（强杀重开 B 站生效）");
+                    }
+                });
+            }
+
+            @Override
+            public void onServiceDied(XposedService service) {
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (statusText != null) {
+                        statusText.setText("LSPosed 远程配置服务已断开，请先在 LSPosed 中启用本模块");
+                    }
+                });
+            }
+        });
     }
 
     private void addSectionTitle(LinearLayout parent, String text, int color) {
@@ -179,7 +222,9 @@ public class SettingsActivity extends Activity {
 
         final Switch sw = new Switch(this);
         sw.setChecked(prefs.getBoolean(key, defVal));
+        refreshTasks.add(() -> sw.setChecked(prefs.getBoolean(key, defVal)));
         sw.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (refreshingUi) return;
             prefs.edit().putBoolean(key, isChecked).apply();
             Toast.makeText(this, "已保存，强杀重开 B 站生效", Toast.LENGTH_SHORT).show();
         });

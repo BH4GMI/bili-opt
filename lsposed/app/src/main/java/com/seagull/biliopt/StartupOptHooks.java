@@ -5,10 +5,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 public final class StartupOptHooks {
     private static volatile Object savedMallContext = null;
@@ -19,8 +15,8 @@ public final class StartupOptHooks {
 
     public static Object getUnitInstance(ClassLoader cl) {
         try {
-            Class<?> unitCls = XposedHelpers.findClass("kotlin.Unit", cl);
-            return XposedHelpers.getStaticObjectField(unitCls, "INSTANCE");
+            Class<?> unitCls = XpCompat.findClass("kotlin.Unit", cl);
+            return XpCompat.getStaticObjectField(unitCls, "INSTANCE");
         } catch (Throwable ignored) {
             return null;
         }
@@ -53,14 +49,14 @@ public final class StartupOptHooks {
         if (cfg.skipMiuiRelay) skipBootMethods.add("bootMiuiRelay");
 
         try {
-            Class<?> bootCls = XposedHelpers.findClass("com.bilibili.gripper.bootstrap.BootsStrapKt", cl);
+            Class<?> bootCls = XpCompat.findClass("com.bilibili.gripper.bootstrap.BootsStrapKt", cl);
             for (String m : skipBootMethods) {
                 hookReturnUnit(bootCls, m, unit);
             }
             if (cfg.lazyMall) {
-                XposedBridge.hookAllMethods(bootCls, "bootMall", new XC_MethodHook() {
+                XpCompat.hookAllMethods(bootCls, "bootMall", new XpCompat.MethodHook() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
                         if (!mallBooted.get() && param.args != null && param.args.length > 0 && param.args[0] != null) {
                             savedMallContext = param.args[0];
                             HookEntry.log("Deferred bootMall at startup");
@@ -75,7 +71,7 @@ public final class StartupOptHooks {
 
         if (cfg.disableWebViewPreheat) {
             try {
-                Class<?> entryPointCls = XposedHelpers.findClass("com.bilibili.lib.performance.EntryPointKt", cl);
+                Class<?> entryPointCls = XpCompat.findClass("com.bilibili.lib.performance.EntryPointKt", cl);
                 String[] falseFlags = {
                         "getWebViewKernelUpgradeEnable",
                         "getWebViewKernelUpgradeConfigEnable",
@@ -84,7 +80,7 @@ public final class StartupOptHooks {
                         "getWebViewKernelSelfCheckEnable"
                 };
                 for (String f : falseFlags) {
-                    XposedBridge.hookAllMethods(entryPointCls, f, XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                    XpCompat.hookAllMethods(entryPointCls, f, XpCompat.MethodReplacement.returnConstant(Boolean.FALSE));
                 }
             } catch (Throwable t) {
                 HookEntry.logError("EntryPointKt WebView flags failed", t);
@@ -116,15 +112,15 @@ public final class StartupOptHooks {
         try {
             Object ctx = savedMallContext;
             if (ctx != null) {
-                Application app = (Application) XposedHelpers.callMethod(ctx, "getApp");
-                String proc = (String) XposedHelpers.callMethod(ctx, "getProcessName");
-                Class<?> blRouterCls = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
-                Object routerInstance = XposedHelpers.getStaticObjectField(blRouterCls, "INSTANCE");
-                Class<?> bootsStrapKt = XposedHelpers.findClass("com.bilibili.gripper.bootstrap.BootsStrapKt", cl);
-                Object map = XposedHelpers.callStaticMethod(bootsStrapKt, "a", routerInstance);
-                Object mallBoot = map != null ? XposedHelpers.callMethod(map, "get", "mall") : null;
+                Application app = (Application) XpCompat.callMethod(ctx, "getApp");
+                String proc = (String) XpCompat.callMethod(ctx, "getProcessName");
+                Class<?> blRouterCls = XpCompat.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
+                Object routerInstance = XpCompat.getStaticObjectField(blRouterCls, "INSTANCE");
+                Class<?> bootsStrapKt = XpCompat.findClass("com.bilibili.gripper.bootstrap.BootsStrapKt", cl);
+                Object map = XpCompat.callStaticMethod(bootsStrapKt, "a", routerInstance);
+                Object mallBoot = map != null ? XpCompat.callMethod(map, "get", "mall") : null;
                 if (mallBoot != null) {
-                    XposedHelpers.callMethod(mallBoot, "bootInProcess", app, proc);
+                    XpCompat.callMethod(mallBoot, "bootInProcess", app, proc);
                     HookEntry.log("Lazy-booted mall module on demand");
                 }
             }
@@ -135,7 +131,7 @@ public final class StartupOptHooks {
 
     private static void hookReturnUnitByClass(ClassLoader cl, String className, String methodName, Object unit) {
         try {
-            Class<?> cls = XposedHelpers.findClass(className, cl);
+            Class<?> cls = XpCompat.findClass(className, cl);
             hookReturnUnit(cls, methodName, unit);
         } catch (Throwable t) {
             HookEntry.logError("Class hook failed: " + className + "#" + methodName, t);
@@ -152,9 +148,9 @@ public final class StartupOptHooks {
                         HookEntry.log("Skip hookReturnUnit for incompatible returnType " + rt.getName() + " on " + methodName);
                         continue;
                     }
-                    XposedBridge.hookMethod(m, new XC_MethodHook() {
+                    XpCompat.hookMethod(m, new XpCompat.MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void beforeHookedMethod(XpCompat.MethodParam param) {
                             param.setResult(rt == void.class ? null : unit);
                         }
                     });

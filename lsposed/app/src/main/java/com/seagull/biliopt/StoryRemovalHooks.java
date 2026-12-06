@@ -2,10 +2,6 @@ package com.seagull.biliopt;
 
 import android.net.Uri;
 import java.util.regex.Pattern;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XC_MethodReplacement;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
 
 public final class StoryRemovalHooks {
     private static final Pattern VIDEO_ID = Pattern.compile("(?i)(?:av)?[1-9][0-9]*|BV[0-9A-Za-z]{10}");
@@ -20,17 +16,17 @@ public final class StoryRemovalHooks {
 
         if (cfg.hideStoryPlayerBtn) {
             try {
-                Class<?> entranceProto = XposedHelpers.findClass("com.bapis.bilibili.mall.tab3.viewunite.v1.StoryEntrance", cl);
-                XposedBridge.hookAllMethods(entranceProto, "getPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
-                XposedBridge.hookAllMethods(entranceProto, "getArcPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                Class<?> entranceProto = XpCompat.findClass("com.bapis.bilibili.mall.tab3.viewunite.v1.StoryEntrance", cl);
+                XpCompat.hookAllMethods(entranceProto, "getPlayStory", XpCompat.MethodReplacement.returnConstant(Boolean.FALSE));
+                XpCompat.hookAllMethods(entranceProto, "getArcPlayStory", XpCompat.MethodReplacement.returnConstant(Boolean.FALSE));
             } catch (Throwable t) {
                 HookEntry.logError("StoryEntrance proto hook failed", t);
             }
 
             try {
-                Class<?> visibleFlow = XposedHelpers.findClass(
+                Class<?> visibleFlow = XpCompat.findClass(
                         "com.bilibili.ship.theseus2.united.page.story.StoryEntranceService$verticalStoryVisibleBaseFlow$1", cl);
-                XposedBridge.hookAllMethods(visibleFlow, "invokeSuspend", XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                XpCompat.hookAllMethods(visibleFlow, "invokeSuspend", XpCompat.MethodReplacement.returnConstant(Boolean.FALSE));
             } catch (Throwable t) {
                 HookEntry.logError("StoryEntranceService flow hook failed", t);
             }
@@ -42,13 +38,13 @@ public final class StoryRemovalHooks {
 
         if (cfg.rewriteVerticalAv) {
             try {
-                Class<?> basicItemCls = XposedHelpers.findClass("com.bilibili.pegasus.api.model.BasicIndexItem", cl);
-                XposedHelpers.findAndHookMethod(basicItemCls, "getUri", new XC_MethodHook() {
+                Class<?> basicItemCls = XpCompat.findClass("com.bilibili.pegasus.api.model.BasicIndexItem", cl);
+                XpCompat.findAndHookMethod(basicItemCls, "getUri", new XpCompat.MethodHook() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void afterHookedMethod(XpCompat.MethodParam param) {
                         String url = (String) param.getResult();
                         if (url == null || !"vertical_av".equals(
-                                XposedHelpers.getObjectField(param.thisObject, "goTo"))) return;
+                                XpCompat.getObjectField(param.thisObject, "goTo"))) return;
                         Uri uri = Uri.parse(url);
                         if (!isStoryUri(uri)) return;
                         String id = findVideoId(uri, null);
@@ -73,15 +69,15 @@ public final class StoryRemovalHooks {
 
     private static void hideStoryControls(ClassLoader cl) {
         try {
-            Class<?> service = XposedHelpers.findClass(
+            Class<?> service = XpCompat.findClass(
                     "com.bilibili.ship.theseus2.united.page.story.StoryEntranceService", cl);
             String modifier = "androidx.compose.ui.Modifier";
             String composer = "androidx.compose.runtime.Composer";
-            XposedHelpers.findAndHookMethod(service, "a", String.class, String.class,
+            XpCompat.findAndHookMethod(service, "a", String.class, String.class,
                     service.getName() + "$StoryControlSource", "kotlin.jvm.functions.Function1",
-                    boolean.class, modifier, composer, int.class, XC_MethodReplacement.DO_NOTHING);
-            XposedHelpers.findAndHookMethod(service, "b", modifier, composer, int.class,
-                    XC_MethodReplacement.DO_NOTHING);
+                    boolean.class, modifier, composer, int.class, XpCompat.MethodReplacement.DO_NOTHING);
+            XpCompat.findAndHookMethod(service, "b", modifier, composer, int.class,
+                    XpCompat.MethodReplacement.DO_NOTHING);
         } catch (Throwable t) {
             HookEntry.logError("Story Compose controls hook failed", t);
         }
@@ -89,15 +85,15 @@ public final class StoryRemovalHooks {
 
     private static void installRouterHook(ClassLoader cl, OptConfig cfg) {
         try {
-            Class<?> router = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
-            XposedHelpers.findAndHookMethod(router, "newCall",
+            Class<?> router = XpCompat.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
+            XpCompat.findAndHookMethod(router, "newCall",
                     "com.bilibili.lib.blrouter.RouteRequest", android.content.Context.class,
                     "androidx.fragment.app.Fragment", "com.bilibili.lib.blrouter.RequestMode",
-                    boolean.class, new XC_MethodHook() {
+                    boolean.class, new XpCompat.MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void beforeHookedMethod(XpCompat.MethodParam param) {
                             Object request = param.args[0];
-                            Uri uri = (Uri) XposedHelpers.callMethod(request, "getTargetUri");
+                            Uri uri = (Uri) XpCompat.callMethod(request, "getTargetUri");
                             if (uri == null) return;
                             String host = uri.getHost();
                             if (cfg.lazyMall && (("bilibili".equals(uri.getScheme()) && "mall".equals(host))
@@ -116,16 +112,16 @@ public final class StoryRemovalHooks {
 
     private static void installStoryInterceptor(ClassLoader cl) {
         try {
-            Class<?> requestKt = XposedHelpers.findClass("com.bilibili.lib.blrouter.RouteRequestKt", cl);
-            XposedHelpers.findAndHookMethod("t3o2", cl, "intercept",
-                    "com.bilibili.lib.blrouter.RouteInterceptor$Chain", new XC_MethodHook() {
+            Class<?> requestKt = XpCompat.findClass("com.bilibili.lib.blrouter.RouteRequestKt", cl);
+            XpCompat.findAndHookMethod("t3o2", cl, "intercept",
+                    "com.bilibili.lib.blrouter.RouteInterceptor$Chain", new XpCompat.MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
-                            Object request = XposedHelpers.callMethod(param.args[0], "getRequest");
-                            Uri uri = (Uri) XposedHelpers.callMethod(request, "getTargetUri");
+                        protected void beforeHookedMethod(XpCompat.MethodParam param) {
+                            Object request = XpCompat.callMethod(param.args[0], "getRequest");
+                            Uri uri = (Uri) XpCompat.callMethod(request, "getTargetUri");
                             if (uri == null || !isStoryUri(uri)) return;
                             Object replacement = buildStoryReplacement(request, uri);
-                            param.setResult(XposedHelpers.callStaticMethod(requestKt,
+                            param.setResult(XpCompat.callStaticMethod(requestKt,
                                     "redirectTo", request, replacement));
                         }
                     });
@@ -135,20 +131,20 @@ public final class StoryRemovalHooks {
     }
 
     private static Object buildStoryReplacement(Object request, Uri uri) {
-        Object extras = XposedHelpers.callMethod(request, "getExtras");
+        Object extras = XpCompat.callMethod(request, "getExtras");
         String id = findVideoId(uri, extras);
-        Object builder = XposedHelpers.callMethod(request, "newBuilder");
+        Object builder = XpCompat.callMethod(request, "newBuilder");
         Uri target = id == null ? Uri.parse("bilibili://bili_opt_disabled_story")
                 : uri.buildUpon().scheme("bilibili").authority("united_video").build();
-        XposedHelpers.callMethod(builder, "setTargetUri", target);
+        XpCompat.callMethod(builder, "setTargetUri", target);
         if (id != null) {
-            Object mutable = XposedHelpers.callMethod(builder, "getExtras");
+            Object mutable = XpCompat.callMethod(builder, "getExtras");
             boolean bvid = id.regionMatches(true, 0, "BV", 0, 2);
             String value = bvid ? "BV" + id.substring(2) : id.replaceFirst("(?i)^av", "");
-            XposedHelpers.callMethod(mutable, "put", bvid ? "bvid" : "aid", value);
+            XpCompat.callMethod(mutable, "put", bvid ? "bvid" : "aid", value);
         }
         HookEntry.log("Story route " + uri.getHost() + (id == null ? " suppressed" : " redirected"));
-        return XposedHelpers.callMethod(builder, "build");
+        return XpCompat.callMethod(builder, "build");
     }
 
     private static boolean isStoryUri(Uri uri) {
@@ -169,7 +165,7 @@ public final class StoryRemovalHooks {
         }
         if (extras != null) {
             for (String key : new String[]{"bvid", "aid", "id", "avid", "param"}) {
-                String id = (String) XposedHelpers.callMethod(extras, "get", key);
+                String id = (String) XpCompat.callMethod(extras, "get", key);
                 if (validVideoId(id)) return id;
             }
         }
@@ -182,13 +178,13 @@ public final class StoryRemovalHooks {
 
     private static void hookTopLeftTab(ClassLoader cl, String className, String methodName) {
         try {
-            Class<?> cls = XposedHelpers.findClass(className, cl);
-            Class<?> tabEnum = XposedHelpers.findClass("com.bilibili.homepage.HomeSideCenterTab", cl);
-            final Object storyEnum = XposedHelpers.getStaticObjectField(tabEnum, "STORY");
-            final Object mineEnum = XposedHelpers.getStaticObjectField(tabEnum, "MINE");
-            XposedBridge.hookAllMethods(cls, methodName, new XC_MethodHook() {
+            Class<?> cls = XpCompat.findClass(className, cl);
+            Class<?> tabEnum = XpCompat.findClass("com.bilibili.homepage.HomeSideCenterTab", cl);
+            final Object storyEnum = XpCompat.getStaticObjectField(tabEnum, "STORY");
+            final Object mineEnum = XpCompat.getStaticObjectField(tabEnum, "MINE");
+            XpCompat.hookAllMethods(cls, methodName, new XpCompat.MethodHook() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void afterHookedMethod(XpCompat.MethodParam param) {
                     if (param.getResult() == storyEnum) {
                         param.setResult(mineEnum);
                     }
