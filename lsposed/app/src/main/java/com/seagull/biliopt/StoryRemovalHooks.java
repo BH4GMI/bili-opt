@@ -16,90 +16,102 @@ public final class StoryRemovalHooks {
 
     private StoryRemovalHooks() {}
 
-    public static void install(ClassLoader cl) {
-        hookTopLeftTab(cl, "tv.danmaku.bili.ui.main2.basic.story.a", "a");
-        hookTopLeftTab(cl, "tv.danmaku.bili.home.components.topbar.topLeft.a", "a");
-
-        try {
-            Class<?> entranceProto = XposedHelpers.findClass("com.bapis.bilibili.mall.tab3.viewunite.v1.StoryEntrance", cl);
-            XposedBridge.hookAllMethods(entranceProto, "getPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
-            XposedBridge.hookAllMethods(entranceProto, "getArcPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
-        } catch (Throwable t) {
-            HookEntry.logError("StoryEntrance proto hook failed", t);
+    public static void install(ClassLoader cl, OptConfig cfg) {
+        if (cfg.hideStoryTopLeft) {
+            hookTopLeftTab(cl, "tv.danmaku.bili.ui.main2.basic.story.a", "a");
+            hookTopLeftTab(cl, "tv.danmaku.bili.home.components.topbar.topLeft.a", "a");
         }
 
-        try {
-            Class<?> visibleFlow = XposedHelpers.findClass(
-                    "com.bilibili.ship.theseus2.united.page.story.StoryEntranceService$verticalStoryVisibleBaseFlow$1", cl);
-            XposedBridge.hookAllMethods(visibleFlow, "invokeSuspend", XC_MethodReplacement.returnConstant(Boolean.FALSE));
-        } catch (Throwable t) {
-            HookEntry.logError("StoryEntranceService flow hook failed", t);
+        if (cfg.hideStoryPlayerBtn) {
+            try {
+                Class<?> entranceProto = XposedHelpers.findClass("com.bapis.bilibili.mall.tab3.viewunite.v1.StoryEntrance", cl);
+                XposedBridge.hookAllMethods(entranceProto, "getPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
+                XposedBridge.hookAllMethods(entranceProto, "getArcPlayStory", XC_MethodReplacement.returnConstant(Boolean.FALSE));
+            } catch (Throwable t) {
+                HookEntry.logError("StoryEntrance proto hook failed", t);
+            }
+
+            try {
+                Class<?> visibleFlow = XposedHelpers.findClass(
+                        "com.bilibili.ship.theseus2.united.page.story.StoryEntranceService$verticalStoryVisibleBaseFlow$1", cl);
+                XposedBridge.hookAllMethods(visibleFlow, "invokeSuspend", XC_MethodReplacement.returnConstant(Boolean.FALSE));
+            } catch (Throwable t) {
+                HookEntry.logError("StoryEntranceService flow hook failed", t);
+            }
         }
 
-        try {
-            Class<?> basicItemCls = XposedHelpers.findClass("com.bilibili.pegasus.api.model.BasicIndexItem", cl);
-            XposedBridge.hookAllConstructors(basicItemCls, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    rewriteVerticalCard(param.thisObject);
-                }
-            });
-            XposedBridge.hookAllMethods(basicItemCls, "setGoTo", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.args != null && param.args.length > 0 && "vertical_av".equals(param.args[0])) {
-                        param.args[0] = "av";
+        if (cfg.rewriteVerticalAv) {
+            try {
+                Class<?> basicItemCls = XposedHelpers.findClass("com.bilibili.pegasus.api.model.BasicIndexItem", cl);
+                XposedBridge.hookAllConstructors(basicItemCls, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        rewriteVerticalCard(param.thisObject);
                     }
-                }
-            });
-        } catch (Throwable t) {
-            HookEntry.logError("BasicIndexItem vertical_av hook failed", t);
-        }
-
-        try {
-            Class<?> blRouterCls = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
-            XposedBridge.hookAllMethods(blRouterCls, "newCall", new XC_MethodHook() {
-                @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    if (param.args == null || param.args.length == 0 || param.args[0] == null) {
-                        return;
-                    }
-                    Object routeRequest = param.args[0];
-                    Uri uri = null;
-                    try {
-                        uri = (Uri) XposedHelpers.callMethod(routeRequest, "getUri");
-                    } catch (Throwable ignored) {}
-                    if (uri == null) {
-                        return;
-                    }
-                    String s = uri.toString();
-                    if (s.contains("bilibili://mall") || s.contains("mall.bilibili.com")) {
-                        StartupOptHooks.ensureMallBooted();
-                        return;
-                    }
-                    if (s.contains("://story_shortcut") || s.contains("://story/") || s.contains("://story_translucent/")) {
-                        String aid = extractAid(s);
-                        if (aid != null) {
-                            Uri videoUri = Uri.parse("bilibili://video/" + aid);
-                            try {
-                                XposedHelpers.setObjectField(routeRequest, "uri", videoUri);
-                                HookEntry.log("Redirected BLRouter story -> video/" + aid);
-                            } catch (Throwable ignored) {}
-                        } else {
-                            HookEntry.log("Blocked story route: " + s);
-                            try {
-                                XposedHelpers.setObjectField(routeRequest, "uri", Uri.parse("bilibili://blocked_story_noop"));
-                            } catch (Throwable ignored) {}
+                });
+                XposedBridge.hookAllMethods(basicItemCls, "setGoTo", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args != null && param.args.length > 0 && "vertical_av".equals(param.args[0])) {
+                            param.args[0] = "av";
                         }
                     }
-                }
-            });
-        } catch (Throwable t) {
-            HookEntry.logError("BLRouter.newCall hook failed", t);
+                });
+            } catch (Throwable t) {
+                HookEntry.logError("BasicIndexItem vertical_av hook failed", t);
+            }
         }
 
-        hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryVideoActivity");
-        hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryTransparentActivity");
+        if (cfg.lazyMall || cfg.redirectStoryRoute) {
+            try {
+                Class<?> blRouterCls = XposedHelpers.findClass("com.bilibili.lib.blrouter.BLRouter", cl);
+                final boolean doMall = cfg.lazyMall;
+                final boolean doStory = cfg.redirectStoryRoute;
+                XposedBridge.hookAllMethods(blRouterCls, "newCall", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0 || param.args[0] == null) {
+                            return;
+                        }
+                        Object routeRequest = param.args[0];
+                        Uri uri = null;
+                        try {
+                            uri = (Uri) XposedHelpers.callMethod(routeRequest, "getUri");
+                        } catch (Throwable ignored) {}
+                        if (uri == null) {
+                            return;
+                        }
+                        String s = uri.toString();
+                        if (doMall && (s.contains("bilibili://mall") || s.contains("mall.bilibili.com"))) {
+                            StartupOptHooks.ensureMallBooted();
+                            return;
+                        }
+                        if (doStory && (s.contains("://story_shortcut") || s.contains("://story/") || s.contains("://story_translucent/"))) {
+                            String aid = extractAid(s);
+                            if (aid != null) {
+                                Uri videoUri = Uri.parse("bilibili://video/" + aid);
+                                try {
+                                    XposedHelpers.setObjectField(routeRequest, "uri", videoUri);
+                                    HookEntry.log("Redirected BLRouter story -> video/" + aid);
+                                } catch (Throwable ignored) {}
+                            } else {
+                                HookEntry.log("Blocked story route: " + s);
+                                try {
+                                    XposedHelpers.setObjectField(routeRequest, "uri", Uri.parse("bilibili://blocked_story_noop"));
+                                } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                HookEntry.logError("BLRouter.newCall hook failed", t);
+            }
+        }
+
+        if (cfg.redirectStoryRoute) {
+            hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryVideoActivity");
+            hookStoryActivityFallback(cl, "com.bilibili.video.story.StoryTransparentActivity");
+        }
     }
 
     private static void hookTopLeftTab(ClassLoader cl, String className, String methodName) {
