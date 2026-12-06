@@ -52,5 +52,9 @@ android {
 }
 
 dependencies {
-    compileOnly files('libs/api-82.jar')
+    if (file('libs/api-82.jar').exists()) {
+        compileOnly files('libs/api-82.jar')
+    } else {
+        compileOnly 'de.robv.android.xposed:api:82'
+    }
 }
