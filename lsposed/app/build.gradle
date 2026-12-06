@@ -11,8 +11,8 @@ android {
         applicationId 'com.seagull.biliopt'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '1.3.0'
+        versionCode 6
+        versionName '1.3.1'
         resValue 'string', 'xposed_description', 'B站 9.22.0 启动加速、降功耗与完全去除竖屏(Story)'
     }
 

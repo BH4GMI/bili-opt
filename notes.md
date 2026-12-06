@@ -79,3 +79,11 @@
   - `minSdk` 升至 `26`，移除 `de.robv.android.xposed:api:82`、`assets/xposed_init` 与 `AndroidManifest.xml` 中全部 Legacy `xposed*` `<meta-data>`；新增 `META-INF/xposed/{module.prop,java_init.list,scope.list}`（`minApiVersion=101`, `targetApiVersion=101`）。
   - 新增 `XpCompat.java` 纯反射/Hook 兼容层，基于 `XposedModule` (`HookEntry`) 的 `hook(Executable).intercept(...)` 驱动全部既有 Hook；`OptConfig` 与 `SettingsActivity` 改用 `XposedInterface.getRemotePreferences` 与 `XposedServiceHelper.registerListener` + `XposedService.getRemotePreferences`。
 - [x] 清理设备残留旧 `bili_opt_prefs.xml`，签名安装 `cases/bili-opt/output/bili-opt-1.3.0-release-signed.apk`（SHA-256: `C765F0D7DCCDA8580AC30ECFAC5A5D1AD09C11E7D0C8AEF1A90326990B8D723A`），并通过诊断版实机验证 `tv.danmaku.bili` 与 `:download` 进程全部 16 条规则加载成功、无报错（随后切回 Release 签名版）。
+
+## 2026-12-07 首页「创作推广」广告修复（1.3.1 / versionCode 6）
+
+- [x] 实机抓屏取证 `cases/bili-opt/output/home-ad-20261207-031034/home_ad.png`；同时定位 9.22.0 DEX 与 `XpCompat` 两处根因：
+  1. `XpCompat.findMethodExact` / `findBestMethod` / `findField` 原抛出 `RuntimeException` 而非 `NoSuchMethodError` / `NoSuchFieldError`，导致 `ContentCleanupHooks.callOptional` 捕获失败并在 `PegasusGsonParser.e(xuz0)` 回调中抛出异常，使首页 Feed 过滤失效。
+  2. 9.22.0 `BasicIndexItem` 没有 `getAdInfo()` 方法（字段为 `adInfo`），且「创作推广」属于自然流商业卡片，对应 `isNatualAdCard()`（`FeedAdInfoKt.isNatureAd(adInfo)`）、`adInfo`、`cmInfo`、`isAd`、`isAdLoc`、`cmMark` 等字段。
+- [x] 修复 `XpCompat.java` 抛出精确的 `NoSuchMethodError` / `NoSuchFieldError`；在 `ContentCleanupHooks.hookFeed` 新增 `isFeedAdItem` 与 `getFieldOptional`，覆盖 `AdItem`、`isAdCard()`、`isNatualAdCard()`、`adInfo`、`cmInfo`、`isAd`、`isAdLoc`、`cmMark != 0` 与 `getAdInfo()`。
+- [x] 升至 `1.3.1` / `versionCode 6`，离线编译并签名安装 `cases/bili-opt/output/bili-opt-1.3.1-release-signed.apk`（SHA-256: `451939AE1C7FA8434638091E865BA95DAD2B28D0AFE5D13BEA01A8540834DCF6`），冷启动 `tv.danmaku.bili` 实机截屏 `home_after_131.png` 确认首页流无推广/广告卡片。

@@ -60,12 +60,11 @@ final class ContentCleanupHooks {
                     protected void afterHookedMethod(XpCompat.MethodParam param) {
                         Object item = param.getResult();
                         if (item == null) return;
-                        if (ads && (adItem.isInstance(item)
-                                || Boolean.TRUE.equals(callOptional(item, "isAdCard"))
-                                || callOptional(item, "getAdInfo") != null)) {
+                        if (ads && isFeedAdItem(adItem, item)) {
                             param.setResult(null);
                         } else if (live) {
-                            Object cardType = callOptional(item, "getCardType");
+                            Object cardType = getFieldOptional(item, "cardType");
+                            if (cardType == null) cardType = callOptional(item, "getCardType");
                             if ("large_cover_single_v8".equals(cardType)
                                     || "large_cover_v8".equals(cardType) || "small_cover_v9".equals(cardType)) {
                                 param.setResult(null);
@@ -75,10 +74,31 @@ final class ContentCleanupHooks {
                 });
     }
 
+    private static boolean isFeedAdItem(Class<?> adItem, Object item) {
+        if (adItem.isInstance(item)) return true;
+        if (Boolean.TRUE.equals(callOptional(item, "isAdCard"))) return true;
+        if (Boolean.TRUE.equals(callOptional(item, "isNatualAdCard"))) return true;
+        if (getFieldOptional(item, "adInfo") != null) return true;
+        if (getFieldOptional(item, "cmInfo") != null) return true;
+        if (Boolean.TRUE.equals(getFieldOptional(item, "isAd"))) return true;
+        if (Boolean.TRUE.equals(getFieldOptional(item, "isAdLoc"))) return true;
+        Object cmMark = getFieldOptional(item, "cmMark");
+        if (cmMark instanceof Number && ((Number) cmMark).intValue() != 0) return true;
+        return callOptional(item, "getAdInfo") != null;
+    }
+
     private static Object callOptional(Object item, String name) {
         try {
             return XpCompat.callMethod(item, name);
         } catch (NoSuchMethodError ignored) {
+            return null;
+        }
+    }
+
+    private static Object getFieldOptional(Object item, String name) {
+        try {
+            return XpCompat.getObjectField(item, name);
+        } catch (NoSuchFieldError ignored) {
             return null;
         }
     }
