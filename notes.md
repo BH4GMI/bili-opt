@@ -87,3 +87,10 @@
   2. 9.22.0 `BasicIndexItem` 没有 `getAdInfo()` 方法（字段为 `adInfo`），且「创作推广」属于自然流商业卡片，对应 `isNatualAdCard()`（`FeedAdInfoKt.isNatureAd(adInfo)`）、`adInfo`、`cmInfo`、`isAd`、`isAdLoc`、`cmMark` 等字段。
 - [x] 修复 `XpCompat.java` 抛出精确的 `NoSuchMethodError` / `NoSuchFieldError`；在 `ContentCleanupHooks.hookFeed` 新增 `isFeedAdItem` 与 `getFieldOptional`，覆盖 `AdItem`、`isAdCard()`、`isNatualAdCard()`、`adInfo`、`cmInfo`、`isAd`、`isAdLoc`、`cmMark != 0` 与 `getAdInfo()`。
 - [x] 升至 `1.3.1` / `versionCode 6`，离线编译并签名安装 `cases/bili-opt/output/bili-opt-1.3.1-release-signed.apk`（SHA-256: `451939AE1C7FA8434638091E865BA95DAD2B28D0AFE5D13BEA01A8540834DCF6`），冷启动 `tv.danmaku.bili` 实机截屏 `home_after_131.png` 确认首页流无推广/广告卡片。
+
+## 2026-12-07 主页顶部栏 GUI 可选删除（1.3.2 / versionCode 7）
+
+- [x] `uiautomator` 实机定位 `9.22.0` 主页顶部栏实际为 View 体系 `tv.danmaku.bili:id/tabs_shader_container`（`HomeFragmentV2`），而非 `khome` Compose (`HomeTopTabKt`) 或 `PageBuildComponent`。
+- [x] 在 `OptConfig` 与 `SettingsActivity` 新增「主页顶部栏精简」独立分组，提供 6 项开关：`隐藏「直播」标签`（默认开启）、`隐藏「热门」标签`、`隐藏「动画 / 追番」标签`、`隐藏「影视」标签`、`隐藏「新征程 / 活动」标签`、`仅保留「推荐」标签`（移除 `CleanupRule.HOME_LIVE_TAB` 避免重复开关）。
+- [x] 拦截 `HomeFragmentV2.Qf()` 返回的 `BasePrimaryMultiPageFragment$b` 列表按标题/路由过滤，并在 `HomeFragmentV2.onViewCreated` 修正默认选中索引落回「推荐」（避免删掉首位「直播」后默认停在「热门」）；同时保留 `h1r0` / `ptq0` / `HomeTopTabKt.b` / `PageBuildComponent.w` 兼容路径。
+- [x] 升至 `1.3.2` / `versionCode 7`，签名安装 `cases/bili-opt/output/bili-opt-1.3.2-release-signed.apk`（SHA-256: `BA35CD68ABE5B653F09227BB813B47C01172CADFC42B12982D8B707CB64AE0DD`），实机冷启动截屏 `home_after_rec.png` 验证顶部栏已移除「直播」且默认选中「推荐」。

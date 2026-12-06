@@ -27,6 +27,12 @@ public final class OptConfig {
     public boolean redirectStoryRoute = true;
 
     public boolean blockAds = true;
+    public boolean hideTopTabLive = true;
+    public boolean hideTopTabHot = false;
+    public boolean hideTopTabBangumi = false;
+    public boolean hideTopTabCinema = false;
+    public boolean hideTopTabCampaign = false;
+    public boolean hideTopTabOnlyRec = false;
     final java.util.EnumSet<CleanupRule> cleanupRules = java.util.EnumSet.allOf(CleanupRule.class);
 
     // 更多可选项（默认关闭）
@@ -35,6 +41,11 @@ public final class OptConfig {
     public boolean skipDynamic = false;
     public boolean skipMusic = false;
     public boolean skipMiuiRelay = false;
+
+    public boolean hasAnyTopTabHidden() {
+        return hideTopTabLive || hideTopTabHot || hideTopTabBangumi
+                || hideTopTabCinema || hideTopTabCampaign || hideTopTabOnlyRec;
+    }
 
     public static OptConfig loadForXposed(XposedInterface module) {
         OptConfig cfg = new OptConfig();
@@ -77,6 +88,12 @@ public final class OptConfig {
         redirectStoryRoute = p.getBoolean("redirect_story_route", true);
 
         blockAds = p.getBoolean("block_ads", true);
+        hideTopTabLive = p.getBoolean("hide_top_tab_live", true);
+        hideTopTabHot = p.getBoolean("hide_top_tab_hot", false);
+        hideTopTabBangumi = p.getBoolean("hide_top_tab_bangumi", false);
+        hideTopTabCinema = p.getBoolean("hide_top_tab_cinema", false);
+        hideTopTabCampaign = p.getBoolean("hide_top_tab_campaign", false);
+        hideTopTabOnlyRec = p.getBoolean("hide_top_tab_only_rec", false);
         for (CleanupRule rule : CleanupRule.values()) {
             if (!rule.enabled(p)) cleanupRules.remove(rule);
         }

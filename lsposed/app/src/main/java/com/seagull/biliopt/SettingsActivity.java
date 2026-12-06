@@ -104,6 +104,17 @@ public class SettingsActivity extends Activity {
         addToggle(c4, "block_ads", true, "启用全场景商业广告屏蔽", "屏蔽开屏/暂停/带货/结束页/现代商业弹幕/Story/动态/空间/直播广告及评论经营引导", titleColor, subColor, dividerColor, false);
         root.addView(c4);
 
+        // Section 4.5: 主页顶部栏精简
+        addSectionTitle(root, "主页顶部栏精简", accent);
+        LinearLayout topTabCard = createCard(cardColor);
+        addToggle(topTabCard, "hide_top_tab_live", true, "隐藏「直播」标签", "默认删除首页顶部「直播」分栏", titleColor, subColor, dividerColor, true);
+        addToggle(topTabCard, "hide_top_tab_hot", false, "隐藏「热门」标签", "隐藏首页顶部「热门」分栏", titleColor, subColor, dividerColor, true);
+        addToggle(topTabCard, "hide_top_tab_bangumi", false, "隐藏「动画 / 追番」标签", "隐藏首页顶部「动画 / 追番」分栏", titleColor, subColor, dividerColor, true);
+        addToggle(topTabCard, "hide_top_tab_cinema", false, "隐藏「影视」标签", "隐藏首页顶部「影视」分栏", titleColor, subColor, dividerColor, true);
+        addToggle(topTabCard, "hide_top_tab_campaign", false, "隐藏「新征程 / 活动」标签", "隐藏非核心运营活动分栏（如「新征程」等）", titleColor, subColor, dividerColor, true);
+        addToggle(topTabCard, "hide_top_tab_only_rec", false, "仅保留「推荐」标签", "隐藏除「推荐」外的所有首页顶部分栏", titleColor, subColor, dividerColor, false);
+        root.addView(topTabCard);
+
         addSectionTitle(root, "内容净化", accent);
         LinearLayout cleanupCard = createCard(cardColor);
         CleanupRule[] rules = CleanupRule.values();

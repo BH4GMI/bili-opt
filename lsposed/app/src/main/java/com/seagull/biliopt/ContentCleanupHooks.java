@@ -16,7 +16,8 @@ final class ContentCleanupHooks {
 
     private ContentCleanupHooks() {}
 
-    static void install(ClassLoader cl, EnumSet<CleanupRule> rules) {
+    static void install(ClassLoader cl, OptConfig cfg) {
+        EnumSet<CleanupRule> rules = cfg.cleanupRules;
         if (rules.contains(CleanupRule.FEED_AD) || rules.contains(CleanupRule.FEED_LIVE)) {
             try {
                 hookFeed(cl, rules.contains(CleanupRule.FEED_AD), rules.contains(CleanupRule.FEED_LIVE));
@@ -25,13 +26,20 @@ final class ContentCleanupHooks {
                 HookEntry.logError("Failed to register feed filters", t);
             }
         }
+        if (cfg.hasAnyTopTabHidden()) {
+            try {
+                hookHomeTopTabs(cl, cfg);
+                HookEntry.log("Registered home top tab filter");
+            } catch (Throwable t) {
+                HookEntry.logError("Failed to register home top tab filter", t);
+            }
+        }
         for (CleanupRule rule : rules) {
             try {
                 switch (rule) {
                     case FEED_AD:
                     case FEED_LIVE: continue;
                     case BANNER_AD: hookBanner(cl); break;
-                    case HOME_LIVE_TAB: hookHomeLiveTab(cl); break;
                     case SEARCH_AD: hookSearch(cl); break;
                     case AUTO_REFRESH: hookAutoRefresh(cl); break;
                     case PUBLISH_BUTTON: hookPublishButton(cl); break;
@@ -124,26 +132,233 @@ final class ContentCleanupHooks {
         });
     }
 
-    private static void hookHomeLiveTab(ClassLoader cl) {
-        XpCompat.findAndHookMethod("tv.danmaku.bili.home.tab.components.pagebuild.PageBuildComponent",
-                cl, "w", List.class, new XpCompat.MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(XpCompat.MethodParam param) {
-                        if (!(param.getResult() instanceof List<?>)) return;
-                        List<?> original = (List<?>) param.getResult();
-                        List<Object> filtered = new ArrayList<>(original.size());
-                        for (Object entry : original) {
-                            String route = entry == null ? null : (String) XpCompat.getObjectField(entry, "c");
-                            if (route == null || !route.startsWith("bilibili://live/home")) {
-                                filtered.add(entry);
+    private static void hookHomeTopTabs(ClassLoader cl, final OptConfig cfg) {
+        Class<?> homeV2Cls = XpCompat.findClassIfExists("tv.danmaku.bili.ui.main2.HomeFragmentV2", cl);
+        if (homeV2Cls != null) {
+            XpCompat.findAndHookMethod(homeV2Cls, "Qf", new XpCompat.MethodHook() {
+                @Override
+                protected void afterHookedMethod(XpCompat.MethodParam param) {
+                    if (!(param.getResult() instanceof List<?>)) return;
+                    List<?> original = (List<?>) param.getResult();
+                    List<Object> filtered = new ArrayList<>(original.size());
+                    for (Object item : original) {
+                        if (item != null) {
+                            String title = (String) getFieldOptional(item, "b");
+                            String route = (String) getFieldOptional(item, "c");
+                            if (shouldHideTopTab(title, route, cfg)) {
+                                HookEntry.log("Hidden HomeFragmentV2 top tab: " + title + " (" + route + ")");
+                                continue;
                             }
                         }
-                        // The resolved objects retain their original tab indices.
-                        if (filtered.size() != original.size() && !filtered.isEmpty()) {
-                            param.setResult(filtered);
+                        filtered.add(item);
+                    }
+                    if (filtered.size() != original.size() && !filtered.isEmpty()) {
+                        param.setResult(filtered);
+                    }
+                }
+            });
+
+            XpCompat.hookAllMethods(homeV2Cls, "onViewCreated", new XpCompat.MethodHook() {
+                @Override
+                protected void afterHookedMethod(XpCompat.MethodParam param) {
+                    Object tabs = getFieldOptional(param.thisObject, "L");
+                    Object pager = getFieldOptional(param.thisObject, "I");
+                    if (!(tabs instanceof List<?>) || pager == null) return;
+                    List<?> list = (List<?>) tabs;
+                    for (int i = 0; i < list.size(); i++) {
+                        Object item = list.get(i);
+                        if (item != null && "推荐".equals(getFieldOptional(item, "b"))) {
+                            XpCompat.callMethod(pager, "setCurrentItem", i, false);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+
+        final Class<?> h1r0Cls = XpCompat.findClassIfExists("h1r0", cl);
+        final Class<?> ptq0Cls = XpCompat.findClassIfExists("ptq0", cl);
+        if (h1r0Cls != null) {
+            Class<?> mapEmitCls = XpCompat.findClassIfExists(
+                    "tv.danmaku.bili.khome.vm.HomeFrameViewModel$special$$inlined$map$2$2", cl);
+            if (mapEmitCls != null) {
+                XpCompat.hookAllMethods(mapEmitCls, "emit", new XpCompat.MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
+                        if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                        Object arg = param.args[0];
+                        if (h1r0Cls.isInstance(arg)) {
+                            filterH1r0Tabs(arg, cfg);
+                        } else if (ptq0Cls != null && ptq0Cls.isInstance(arg)) {
+                            Object h1r0 = getFieldOptional(arg, "b");
+                            if (h1r0Cls.isInstance(h1r0)) {
+                                filterH1r0Tabs(h1r0, cfg);
+                            }
                         }
                     }
                 });
+            }
+
+            Class<?> repoCls = XpCompat.findClassIfExists("tv.danmaku.bili.khomedata.repo.a", cl);
+            if (repoCls != null) {
+                XpCompat.hookAllMethods(repoCls, "c", new XpCompat.MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(XpCompat.MethodParam param) {
+                        if (param.args != null && param.args.length > 0 && h1r0Cls.isInstance(param.args[0])) {
+                            filterH1r0Tabs(param.args[0], cfg);
+                        }
+                    }
+                });
+            }
+        }
+
+        Class<?> homeTopTabCls = XpCompat.findClassIfExists(
+                "tv.danmaku.bili.khome.widget.topbar.HomeTopTabKt", cl);
+        if (homeTopTabCls != null) {
+            XpCompat.hookAllMethods(homeTopTabCls, "b", new XpCompat.MethodHook() {
+                @Override
+                protected void beforeHookedMethod(XpCompat.MethodParam param) {
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                    filterQtq0Tabs(param.args[0], cfg);
+                }
+            });
+        }
+
+        Class<?> pageBuildCls = XpCompat.findClassIfExists(
+                "tv.danmaku.bili.home.tab.components.pagebuild.PageBuildComponent", cl);
+        if (pageBuildCls != null) {
+            XpCompat.findAndHookMethod(pageBuildCls, "w", List.class, new XpCompat.MethodHook() {
+                @Override
+                protected void afterHookedMethod(XpCompat.MethodParam param) {
+                    if (!(param.getResult() instanceof List<?>)) return;
+                    List<?> original = (List<?>) param.getResult();
+                    List<Object> filtered = new ArrayList<>(original.size());
+                    for (Object entry : original) {
+                        if (entry != null) {
+                            String route = (String) getFieldOptional(entry, "c");
+                            Object rawTab = getFieldOptional(entry, "b");
+                            String title = rawTab == null ? null : (String) getFieldOptional(rawTab, "b");
+                            if (shouldHideTopTab(title, route, cfg)) {
+                                HookEntry.log("Hidden home top tab: " + title + " (" + route + ")");
+                                continue;
+                            }
+                        }
+                        filtered.add(entry);
+                    }
+                    if (filtered.size() != original.size() && !filtered.isEmpty()) {
+                        param.setResult(filtered);
+                    }
+                }
+            });
+
+            XpCompat.hookAllMethods(homeV2Cls, "onViewCreated", new XpCompat.MethodHook() {
+                @Override
+                protected void afterHookedMethod(XpCompat.MethodParam param) {
+                    Object tabs = getFieldOptional(param.thisObject, "L");
+                    Object pager = getFieldOptional(param.thisObject, "I");
+                    if (!(tabs instanceof List<?>) || pager == null) return;
+                    List<?> list = (List<?>) tabs;
+                    for (int i = 0; i < list.size(); i++) {
+                        Object item = list.get(i);
+                        if (item != null && "推荐".equals(getFieldOptional(item, "b"))) {
+                            XpCompat.callMethod(pager, "setCurrentItem", i, false);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private static void filterH1r0Tabs(Object h1r0, OptConfig cfg) {
+        Object tabsObj = getFieldOptional(h1r0, "b");
+        if (!(tabsObj instanceof List<?>)) return;
+        List<?> original = (List<?>) tabsObj;
+        if (original.isEmpty()) return;
+        List<Object> filtered = new ArrayList<>(original.size());
+        for (Object tab : original) {
+            if (tab != null) {
+                String title = (String) getFieldOptional(tab, "b");
+                String route = (String) getFieldOptional(tab, "c");
+                if (shouldHideTopTab(title, route, cfg)) {
+                    HookEntry.log("Hidden khome top tab: " + title + " (" + route + ")");
+                    continue;
+                }
+            }
+            filtered.add(tab);
+        }
+        if (filtered.size() != original.size() && !filtered.isEmpty()) {
+            XpCompat.setObjectField(h1r0, "b", filtered);
+        }
+    }
+
+    private static void filterQtq0Tabs(Object qtq0, OptConfig cfg) {
+        Object tabsObj = getFieldOptional(qtq0, "b");
+        if (!(tabsObj instanceof List<?>)) return;
+        List<?> original = (List<?>) tabsObj;
+        if (original.isEmpty()) return;
+
+        Object selObj = getFieldOptional(qtq0, "g");
+        int oldSel = selObj instanceof Number ? ((Number) selObj).intValue() : 0;
+        int removedBeforeSel = 0;
+
+        List<Object> filtered = new ArrayList<>(original.size());
+        for (int i = 0; i < original.size(); i++) {
+            Object item = original.get(i);
+            Object tab = item == null ? null : getFieldOptional(item, "a");
+            if (tab != null) {
+                String title = (String) getFieldOptional(tab, "b");
+                String route = (String) getFieldOptional(tab, "c");
+                if (shouldHideTopTab(title, route, cfg)) {
+                    if (i < oldSel) removedBeforeSel++;
+                    continue;
+                }
+            }
+            filtered.add(item);
+        }
+        if (filtered.size() != original.size() && !filtered.isEmpty()) {
+            XpCompat.setObjectField(qtq0, "b", filtered);
+            int newSel = Math.max(0, Math.min(oldSel - removedBeforeSel, filtered.size() - 1));
+            XpCompat.setObjectField(qtq0, "g", newSel);
+        }
+    }
+
+    private static boolean shouldHideTopTab(String title, String route, OptConfig cfg) {
+        if ("推荐".equals(title) || (route != null && route.contains("/pegasus/feed") && title == null)) {
+            return false;
+        }
+        if (cfg.hideTopTabOnlyRec) {
+            return true;
+        }
+        if (cfg.hideTopTabLive && ("直播".equals(title) || (route != null && route.startsWith("bilibili://live")))) {
+            return true;
+        }
+        if (cfg.hideTopTabHot && ("热门".equals(title) || (route != null && route.contains("/promo")))) {
+            return true;
+        }
+        if (cfg.hideTopTabBangumi && ("动画".equals(title) || "追番".equals(title)
+                || (route != null && route.contains("bangumi")))) {
+            return true;
+        }
+        if (cfg.hideTopTabCinema && ("影视".equals(title)
+                || (route != null && (route.contains("cinema") || route.contains("film"))))) {
+            return true;
+        }
+        if (cfg.hideTopTabCampaign && isCampaignTab(title, route)) {
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isCampaignTab(String title, String route) {
+        if (title != null) {
+            if ("推荐".equals(title) || "直播".equals(title) || "热门".equals(title)
+                    || "动画".equals(title) || "追番".equals(title) || "影视".equals(title)) {
+                return false;
+            }
+            return true;
+        }
+        return route != null && (route.contains("new_journey") || route.contains("campaign") || route.contains("activity"));
     }
 
     private static void hookSearch(ClassLoader cl) {

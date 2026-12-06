@@ -159,6 +159,16 @@ public final class XpCompat {
         return unhooks;
     }
 
+    public static List<Object> hookAllConstructors(Class<?> clazz, MethodHook callback) {
+        List<Object> unhooks = new ArrayList<>();
+        if (clazz == null) return unhooks;
+        for (Constructor<?> c : clazz.getDeclaredConstructors()) {
+            c.setAccessible(true);
+            unhooks.add(hookMethod(c, callback));
+        }
+        return unhooks;
+    }
+
     public static Object findAndHookMethod(String className, ClassLoader cl, String methodName, Object... parameterTypesAndCallback) {
         return findAndHookMethod(findClass(className, cl), methodName, parameterTypesAndCallback);
     }

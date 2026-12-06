@@ -39,7 +39,7 @@ public class HookEntry extends XposedModule {
         if (TARGET_PKG.equals(proc) || proc.isEmpty()) {
             StoryRemovalHooks.install(cl, cfg);
             AdBlockHooks.install(cl, cfg);
-            ContentCleanupHooks.install(cl, cfg.cleanupRules);
+            ContentCleanupHooks.install(cl, cfg);
         }
     }
 
